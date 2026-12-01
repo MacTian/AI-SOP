@@ -4,6 +4,7 @@ import logging
 import os
 import secrets
 from pathlib import Path
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
 logger = logging.getLogger(__name__)
@@ -65,6 +66,15 @@ class Settings(BaseSettings):
     event_retry_base_seconds: float = 1.0
     event_retry_max_seconds: float = 30.0
     event_shutdown_flush_seconds: float = 5.0
+
+    @field_validator("camera_device", mode="before")
+    @classmethod
+    def normalize_camera_device(cls, value):
+        """Treat an unset/blank env var as the default local camera index."""
+        if isinstance(value, str):
+            value = value.strip()
+            return value or 0
+        return value
 
     class Config:
         env_file = ".env"
