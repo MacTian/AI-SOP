@@ -308,7 +308,7 @@ cd /home/mac/sop-monitor
 python3 -m pytest tests/ -v
 ```
 
-125 个测试覆盖：SOP schema、状态机（含命中帧确认 + 严格顺序）、规则引擎、告警管理、检测器、SOP 管理、训练功能、LSTM 分类器、多摄像头、JWT 认证、全部 API 端点。
+172 个测试覆盖：SOP schema、状态机（含命中帧确认 + 严格顺序）、规则引擎、告警管理、检测器、SOP 管理、训练功能、LSTM 分类器、摄像头级隔离、运行指标、事件 Sink、JWT 认证、全部 API 端点。
 
 ## 运行指标与基准测试
 

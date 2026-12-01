@@ -311,7 +311,7 @@ cd /home/mac/AI-SOP
 python -m pytest tests/ -v
 ```
 
-125 test cases covering: SOP schema, state machine (hit-frame confirmation + strict order), rule engine, alert management, detector, SOP management, training functions, LSTM classifier, multi-camera, JWT auth, all API endpoints.
+172 test cases covering: SOP schema, state machine (hit-frame confirmation + strict order), rule engine, alert management, detector, SOP management, training functions, LSTM classifier, per-camera isolation, runtime metrics, event sinks, JWT auth, all API endpoints.
 
 ## Runtime Metrics and Benchmark
 

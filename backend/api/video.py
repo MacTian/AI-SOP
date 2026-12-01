@@ -10,10 +10,10 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
-from backend.api.auth import get_current_user
+from backend.api.auth import get_current_user_flexible
 
 logger = logging.getLogger(__name__)
-router = APIRouter(tags=["Video"], dependencies=[Depends(get_current_user)])
+router = APIRouter(tags=["Video"])
 
 _FILENAME_RE = re.compile(r'^[a-zA-Z0-9_.-]+$')
 
@@ -126,7 +126,7 @@ async def generate_mjpeg():
 
 
 @router.get("/video/stream")
-async def video_stream():
+async def video_stream(_user=Depends(get_current_user_flexible)):
     """MJPEG video stream endpoint. Viewable in browser <img> tag."""
     return StreamingResponse(
         generate_mjpeg(),
@@ -135,7 +135,7 @@ async def video_stream():
 
 
 @router.get("/video/snapshot")
-async def video_snapshot():
+async def video_snapshot(_user=Depends(get_current_user_flexible)):
     """Get a single JPEG snapshot with detection boxes."""
     from fastapi.responses import Response
 
@@ -203,7 +203,10 @@ def save_screenshot(
 
 
 @router.get("/screenshots/{filename}")
-async def get_screenshot(filename: str):
+async def get_screenshot(
+    filename: str,
+    _user=Depends(get_current_user_flexible),
+):
     """Serve a saved screenshot image."""
     from fastapi.responses import Response
 
@@ -219,7 +222,7 @@ async def get_screenshot(filename: str):
 
 
 @router.get("/video/cameras")
-async def list_cameras():
+async def list_cameras(_user=Depends(get_current_user_flexible)):
     """List active cameras in multi-camera mode."""
     if _multi_camera is None:
         return {"cameras": [], "mode": "single"}
@@ -230,7 +233,10 @@ async def list_cameras():
 
 
 @router.get("/video/stream/{camera_id}")
-async def video_stream_camera(camera_id: str):
+async def video_stream_camera(
+    camera_id: str,
+    _user=Depends(get_current_user_flexible),
+):
     """MJPEG stream for a specific camera in multi-camera mode."""
     if _multi_camera is None:
         raise HTTPException(status_code=503, detail="Multi-camera mode not active")

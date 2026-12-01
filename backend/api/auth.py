@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from jose import JWTError, jwt
 from pydantic import BaseModel
@@ -27,6 +27,10 @@ def _verify_password(password: str, hashed: str) -> bool:
     except Exception:
         return False
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+oauth2_optional = OAuth2PasswordBearer(
+    tokenUrl="/api/auth/login",
+    auto_error=False,
+)
 
 
 class TokenResponse(BaseModel):
@@ -47,11 +51,7 @@ def create_access_token(data: dict) -> str:
     return jwt.encode(to_encode, settings.secret_key, algorithm="HS256")
 
 
-def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db),
-) -> User:
-    """Decode JWT token and return the current user."""
+def _get_user_from_token(token: str, db: Session) -> User:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Invalid or expired token",
@@ -69,6 +69,30 @@ def get_current_user(
     if user is None:
         raise credentials_exception
     return user
+
+
+def get_current_user(
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> User:
+    """Decode JWT token and return the current user."""
+    return _get_user_from_token(token, db)
+
+
+def get_current_user_flexible(
+    token: str | None = Query(default=None),
+    bearer_token: str | None = Depends(oauth2_optional),
+    db: Session = Depends(get_db),
+) -> User:
+    """Authenticate from an Authorization header or query token."""
+    raw_token = token or bearer_token
+    if not raw_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return _get_user_from_token(raw_token, db)
 
 
 @router.post("/login", response_model=TokenResponse)

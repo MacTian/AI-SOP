@@ -437,7 +437,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.app_name,
     description="AI-powered SOP compliance monitoring system",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -472,7 +472,7 @@ async def root():
         return FileResponse(str(_static_dir / "index.html"))
     return {
         "name": settings.app_name,
-        "version": "0.1.0",
+        "version": "0.2.0",
         "status": "running",
     }
 

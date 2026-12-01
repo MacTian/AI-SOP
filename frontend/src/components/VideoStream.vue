@@ -46,7 +46,9 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import http from '../api/http'
+import { useAuthStore } from '../stores/auth'
 
+const auth = useAuthStore()
 const cameras = ref([])
 const selectedCamera = ref('')
 const streaming = ref(true)
@@ -55,10 +57,13 @@ const fps = ref(0)
 const videoEl = ref(null)
 
 const streamUrl = computed(() => {
+  const tokenQuery = auth.token
+    ? `?token=${encodeURIComponent(auth.token)}`
+    : ''
   if (selectedCamera.value) {
-    return `/video/stream/${encodeURIComponent(selectedCamera.value)}`
+    return `/video/stream/${encodeURIComponent(selectedCamera.value)}${tokenQuery}`
   }
-  return '/video/stream'
+  return `/video/stream${tokenQuery}`
 })
 
 let frameCount = 0

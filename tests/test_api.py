@@ -8,9 +8,12 @@ import pytest
 def test_root(client):
     resp = client.get("/")
     assert resp.status_code == 200
-    data = resp.json()
-    assert data["name"] == "AI SOP Monitor"
-    assert data["status"] == "running"
+    if "application/json" in resp.headers.get("content-type", ""):
+        data = resp.json()
+        assert data["name"] == "AI SOP Monitor"
+        assert data["status"] == "running"
+    else:
+        assert "text/html" in resp.headers.get("content-type", "")
 
 
 def test_health(client):
@@ -253,10 +256,19 @@ def test_stats_sop_completion(client, auth_headers):
 
 # --- Video API ---
 
-def test_video_snapshot_no_camera(client):
-    # Video endpoints are public (no auth required)
-    resp = client.get("/video/snapshot")
-    assert resp.status_code == 200
+def test_video_snapshot_requires_auth_and_camera(client, auth_headers):
+    unauthenticated = client.get("/video/snapshot")
+    assert unauthenticated.status_code == 401
+
+    authenticated = client.get(
+        "/video/snapshot",
+        headers=auth_headers,
+    )
+    assert authenticated.status_code == 503
+
+    token = auth_headers["Authorization"].split(" ", 1)[1]
+    query_authenticated = client.get(f"/video/snapshot?token={token}")
+    assert query_authenticated.status_code == 503
 
 
 # --- Template API ---
