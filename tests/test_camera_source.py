@@ -70,3 +70,12 @@ def test_settings_accepts_rtsp_device(monkeypatch):
     settings = Settings()
 
     assert settings.camera_device == "rtsp://camera.local/live"
+
+
+def test_settings_blank_camera_device_falls_back_to_default(monkeypatch):
+    from backend.config import Settings
+
+    monkeypatch.setenv("SOP_CAMERA_DEVICE", "")
+    settings = Settings()
+
+    assert settings.camera_device == 0
