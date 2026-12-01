@@ -129,6 +129,61 @@ def test_monitor_records_with_limit(client, auth_headers):
     assert resp.status_code == 200
 
 
+def test_monitor_records_include_camera_id(client, auth_headers):
+    from backend.models.database import SessionLocal
+    from backend.models.record import OperationRecord
+
+    db = SessionLocal()
+    try:
+        record = OperationRecord(
+            sop_id="camera_record_test",
+            step_id="s1",
+            step_name="Step 1",
+            status="detected",
+            confidence=0.9,
+            camera_id="camera-0",
+        )
+        db.add(record)
+        db.commit()
+    finally:
+        db.close()
+
+    resp = client.get(
+        "/api/monitor/records?sop_id=camera_record_test",
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == 200
+    assert resp.json()["records"][0]["camera_id"] == "camera-0"
+
+
+def test_monitor_candidates_support_camera_filter(client, auth_headers):
+    from backend.api import monitor as monitor_api
+
+    monitor_api.update_candidates(
+        [{
+            "sop_id": "test",
+            "step_id": "s1",
+            "step_name": "Step 1",
+            "confidence": 0.9,
+            "match_ratio": 1.0,
+            "score": 0.9,
+            "matched_objects": ["person"],
+        }],
+        camera_id="camera-0",
+    )
+
+    resp = client.get(
+        "/api/monitor/detection/candidates?camera_id=camera-0",
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == 200
+    candidates = resp.json()["candidates"]
+    assert len(candidates) == 1
+    assert candidates[0]["camera_id"] == "camera-0"
+
+
 # --- Alert Config API ---
 
 def test_alert_rules_empty(client, auth_headers):

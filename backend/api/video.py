@@ -160,22 +160,31 @@ async def video_snapshot():
     return Response(content=jpeg_bytes, media_type="image/jpeg")
 
 
-def save_screenshot(sop_id: str, step_id: str, event_status: str) -> str | None:
+def save_screenshot(
+    sop_id: str,
+    step_id: str,
+    event_status: str,
+    camera_id: str = "default",
+) -> str | None:
     """Save the current annotated frame as a screenshot.
 
     Returns the relative file path if saved, None otherwise.
     """
-    if _inference_engine is None:
-        return None
-
-    frame = _inference_engine.get_annotated_frame()
+    frame = None
+    if _multi_camera is not None and camera_id != "default":
+        frame = _multi_camera.get_frame(camera_id)
+    elif _inference_engine is not None:
+        frame = _inference_engine.get_annotated_frame()
     if frame is None:
         return None
 
     try:
         SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
         ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        filename = f"{sop_id}_{step_id}_{event_status}_{ts}.jpg"
+        safe_camera_id = re.sub(r"[^a-zA-Z0-9_.-]", "_", camera_id)
+        filename = (
+            f"{safe_camera_id}_{sop_id}_{step_id}_{event_status}_{ts}.jpg"
+        )
         filepath = SCREENSHOTS_DIR / filename
 
         if _preprocessor:
@@ -215,13 +224,13 @@ async def list_cameras():
     if _multi_camera is None:
         return {"cameras": [], "mode": "single"}
     return {
-        "cameras": _multi_camera.get_active_cameras(),
+        "cameras": _multi_camera.get_camera_descriptors(),
         "mode": "multi",
     }
 
 
 @router.get("/video/stream/{camera_id}")
-async def video_stream_camera(camera_id: int):
+async def video_stream_camera(camera_id: str):
     """MJPEG stream for a specific camera in multi-camera mode."""
     if _multi_camera is None:
         raise HTTPException(status_code=503, detail="Multi-camera mode not active")

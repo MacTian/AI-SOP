@@ -50,7 +50,7 @@
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div
           v-for="(c, i) in candidates"
-          :key="c.step_id + c.sop_id"
+          :key="`${c.camera_id}:${c.sop_id}:${c.step_id}`"
           class="flex items-center space-x-3 p-3 rounded-lg"
           :class="i === 0 ? 'bg-green-50 border border-green-200' : 'bg-gray-50'"
         >
@@ -60,7 +60,9 @@
           >{{ i + 1 }}</span>
           <div class="flex-1 min-w-0">
             <div class="text-sm font-medium truncate">{{ c.step_name }}</div>
-            <div class="text-xs text-gray-500">{{ c.sop_id }}</div>
+            <div class="text-xs text-gray-500">
+              {{ c.camera_id || 'default' }} · {{ c.sop_id }}
+            </div>
           </div>
           <div class="text-right">
             <div class="text-sm font-medium" :class="i === 0 ? 'text-green-700' : 'text-gray-600'">

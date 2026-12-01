@@ -4,13 +4,14 @@ from backend.alert.manager import AlertManager, AlertRule
 from backend.extractor.event import SopEvent
 
 
-def make_event(status="error", sop_id="test", step_id="s1"):
+def make_event(status="error", sop_id="test", step_id="s1", camera_id="default"):
     return SopEvent(
         sop_id=sop_id,
         step_id=step_id,
         step_name="Test Step",
         status=status,
         confidence=0.9,
+        camera_id=camera_id,
     )
 
 
@@ -134,3 +135,14 @@ def test_get_recent_alerts():
         assert "alert_id" in a
         assert "level" in a
         assert "timestamp" in a
+
+
+def test_alert_includes_event_camera_id():
+    am = AlertManager(cooldown=0)
+
+    alert = am.process_event(
+        make_event(status="error", camera_id="camera-0")
+    )
+
+    assert alert.camera_id == "camera-0"
+    assert am.get_recent_alerts()[0]["camera_id"] == "camera-0"

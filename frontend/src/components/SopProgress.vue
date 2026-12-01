@@ -7,9 +7,16 @@
       <div v-if="store.activeSops.length === 0" class="text-center text-gray-400 py-4">
         No active SOP
       </div>
-      <div v-for="sop in store.activeSops" :key="sop.sop_id" class="mb-4 last:mb-0">
+      <div
+        v-for="sop in store.activeSops"
+        :key="`${sop.camera_id}:${sop.sop_id}`"
+        class="mb-4 last:mb-0"
+      >
         <div class="flex items-center justify-between mb-1">
-          <span class="text-sm font-medium">{{ sop.sop_name || sop.sop_id }}</span>
+          <div class="min-w-0">
+            <div class="text-sm font-medium truncate">{{ sop.sop_name || sop.sop_id }}</div>
+            <div class="text-xs text-gray-400">{{ sop.camera_id || 'default' }}</div>
+          </div>
           <span class="text-xs text-gray-500">{{ Math.round(sop.progress * 100) }}%</span>
         </div>
         <!-- Progress bar -->

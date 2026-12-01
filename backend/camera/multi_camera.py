@@ -6,6 +6,7 @@ from typing import Callable
 
 from backend.config import settings
 from backend.camera.capture import CameraCapture
+from backend.camera.source import CameraSource
 from backend.inference.detector import Detector
 from backend.inference.engine import InferenceEngine
 
@@ -20,80 +21,104 @@ class MultiCameraManager:
     """
 
     def __init__(self):
-        self._cameras: dict[int, CameraCapture] = {}
-        self._engines: dict[int, InferenceEngine] = {}
-        self._callback: Callable[[int, object], None] | None = None
+        self._cameras: dict[str, CameraCapture] = {}
+        self._engines: dict[str, InferenceEngine] = {}
+        self._sources: dict[str, CameraSource] = {}
+        self._callback: Callable[[str, object], None] | None = None
 
-    def set_callback(self, callback: Callable[[int, object], None]):
+    def set_callback(self, callback: Callable[[str, object], None]):
         """Set callback receiving (camera_id, DetectionResult) for each detection."""
         self._callback = callback
 
-    def _parse_device_ids(self) -> list[int]:
-        """Parse camera device IDs from config."""
+    def _parse_sources(self) -> list[tuple[str, CameraSource]]:
+        """Parse configured camera sources into stable camera IDs."""
         if settings.camera_devices:
-            return [int(d.strip()) for d in settings.camera_devices.split(",") if d.strip()]
-        return [settings.camera_device]
+            raw_sources = [
+                value.strip()
+                for value in settings.camera_devices.split(",")
+                if value.strip()
+            ]
+        else:
+            raw_sources = [settings.camera_device]
 
-    def start(self) -> dict[int, bool]:
-        """Start all configured cameras. Returns {device_id: success}."""
-        device_ids = self._parse_device_ids()
+        return [
+            (f"camera-{index}", CameraSource.parse(value))
+            for index, value in enumerate(raw_sources)
+        ]
+
+    def start(self) -> dict[str, bool]:
+        """Start all configured cameras. Returns {camera_id: success}."""
+        sources = self._parse_sources()
         results = {}
 
-        detector = Detector()
+        for camera_id, source in sources:
+            camera = CameraCapture(device=source)
+            engine = InferenceEngine(camera, Detector())
 
-        for device_id in device_ids:
-            camera = CameraCapture(device=device_id)
-            engine = InferenceEngine(camera, detector)
-
-            # Wire up callback with camera_id closure
-            cam_id = device_id
             engine.set_result_callback(
-                lambda result, cid=cam_id: self._on_result(cid, result)
+                lambda result, cid=camera_id: self._on_result(cid, result)
             )
 
             camera_ok = camera.start()
             if camera_ok:
                 engine.start()
-                self._cameras[device_id] = camera
-                self._engines[device_id] = engine
-                results[device_id] = True
-                logger.info(f"Camera {device_id} started successfully")
+                self._cameras[camera_id] = camera
+                self._engines[camera_id] = engine
+                self._sources[camera_id] = source
+                results[camera_id] = True
+                logger.info(
+                    f"Camera {camera_id} ({source.label}) started successfully"
+                )
             else:
-                results[device_id] = False
-                logger.warning(f"Camera {device_id} failed to start")
+                results[camera_id] = False
+                logger.warning(
+                    f"Camera {camera_id} ({source.label}) failed to start"
+                )
 
         return results
 
     def stop(self):
         """Stop all cameras and engines."""
-        for device_id, engine in self._engines.items():
+        for camera_id, engine in self._engines.items():
             engine.stop()
-        for device_id, camera in self._cameras.items():
+        for camera_id, camera in self._cameras.items():
             camera.stop()
         self._engines.clear()
         self._cameras.clear()
+        self._sources.clear()
         logger.info("All cameras stopped")
 
-    def get_camera(self, device_id: int) -> CameraCapture | None:
+    def get_camera(self, camera_id: str) -> CameraCapture | None:
         """Get camera instance by device ID."""
-        return self._cameras.get(device_id)
+        return self._cameras.get(camera_id)
 
-    def get_engine(self, device_id: int) -> InferenceEngine | None:
+    def get_engine(self, camera_id: str) -> InferenceEngine | None:
         """Get inference engine by device ID."""
-        return self._engines.get(device_id)
+        return self._engines.get(camera_id)
 
-    def get_active_cameras(self) -> list[int]:
-        """Return list of active camera device IDs."""
-        return list(self._cameras.keys())
+    def get_active_cameras(self) -> list[str]:
+        """Return list of active camera IDs."""
+        return list(self._cameras)
 
-    def get_frame(self, device_id: int):
+    def get_camera_descriptors(self) -> list[dict]:
+        """Return active camera IDs with display-safe source labels."""
+        return [
+            {
+                "id": camera_id,
+                "label": self._sources[camera_id].label,
+            }
+            for camera_id in self._cameras
+            if camera_id in self._sources
+        ]
+
+    def get_frame(self, camera_id: str):
         """Get latest annotated frame from a specific camera."""
-        engine = self._engines.get(device_id)
+        engine = self._engines.get(camera_id)
         if engine:
             return engine.get_annotated_frame()
         return None
 
-    def _on_result(self, camera_id: int, result):
+    def _on_result(self, camera_id: str, result):
         """Forward detection results with camera ID."""
         if self._callback:
             try:

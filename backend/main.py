@@ -82,6 +82,7 @@ def _save_record(event, screenshot_path=None):
     db = SessionLocal()
     try:
         record = OperationRecord(
+            camera_id=event.camera_id,
             sop_id=event.sop_id,
             step_id=event.step_id,
             step_name=event.step_name,
@@ -98,6 +99,25 @@ def _save_record(event, screenshot_path=None):
         logger.error(f"Failed to save record: {e}")
     finally:
         db.close()
+
+
+def sync_sop_instances(state_machine, sops, camera_ids) -> None:
+    """Ensure every active camera has an instance for every loaded SOP."""
+    desired = {
+        (str(camera_id), sop_id)
+        for camera_id in camera_ids
+        for sop_id in sops
+    }
+    existing = {
+        (state["camera_id"], state["sop_id"])
+        for state in state_machine.get_all_states()
+    }
+
+    for camera_id, sop_id in existing - desired:
+        state_machine.stop_sop(sop_id, camera_id=camera_id)
+
+    for camera_id, sop_id in desired - existing:
+        state_machine.start_sop(sops[sop_id], camera_id=camera_id)
 
 
 @asynccontextmanager
@@ -181,11 +201,29 @@ async def lifespan(app: FastAPI):
     def _on_sop_change():
         _load_sop_rules(sop_manager, rule_engine)
         _reload_sop_cache()
+        if multi_camera:
+            camera_ids = multi_camera.get_active_cameras()
+        elif camera and camera.is_running:
+            camera_ids = ["default"]
+        else:
+            camera_ids = []
+        sync_sop_instances(state_machine, _sop_cache, camera_ids)
         logger.info("Reloaded SOP rules and cache after change")
     set_on_change_callback(_on_sop_change)
 
     # Detection result callback: detection → rules → state machine → alert → db → ws
-    def on_detection(result):
+    def _frame_for_camera(camera_id: str):
+        engine = (
+            multi_camera.get_engine(camera_id)
+            if multi_camera
+            else inference_engine
+        )
+        if engine is None:
+            return None
+        frame, _ = engine.get_latest_result()
+        return frame
+
+    def on_detection(camera_id, result):
         """Process each detection through the full pipeline."""
         # Record frame if training
         if training_session.is_recording:
@@ -194,7 +232,7 @@ async def lifespan(app: FastAPI):
         # Hand gesture recognition
         gesture_results = []
         try:
-            frame, _ = inference_engine.get_latest_result()
+            frame = _frame_for_camera(camera_id)
             if frame is not None and hand_extractor._landmarker is not None:
                 hand_features = hand_extractor.extract(frame)
                 gesture_results = gesture_classifier.classify_both_hands(hand_features)
@@ -232,19 +270,26 @@ async def lifespan(app: FastAPI):
                         })
 
             for event in events:
+                event.camera_id = camera_id
                 state_changed = state_machine.process_event(event)
                 alert = alert_manager.process_event(event)
 
                 # Save screenshot for important state changes
                 screenshot_path = None
                 if state_changed and event.status == "detected":
-                    instance = state_machine.get_instance(event.sop_id)
+                    instance = state_machine.get_instance(
+                        event.sop_id,
+                        camera_id=camera_id,
+                    )
                     if instance:
                         step_status = instance.step_statuses.get(event.step_id)
                         if step_status and step_status.value == "completed":
                             from backend.api.video import save_screenshot
                             screenshot_path = save_screenshot(
-                                event.sop_id, event.step_id, "completed"
+                                event.sop_id,
+                                event.step_id,
+                                "completed",
+                                camera_id=camera_id,
                             )
 
                 # Persist to DB
@@ -267,6 +312,7 @@ async def lifespan(app: FastAPI):
                                 "sop_id": alert.sop_id,
                                 "step_id": alert.step_id,
                                 "step_name": alert.step_name,
+                                "camera_id": alert.camera_id,
                                 "message": alert.message,
                                 "timestamp": alert.timestamp.isoformat(),
                             }),
@@ -281,7 +327,7 @@ async def lifespan(app: FastAPI):
                 for g in gesture_results
             ]
         all_candidates.sort(key=lambda c: c["score"], reverse=True)
-        monitor_api.update_candidates(all_candidates[:3])
+        monitor_api.update_candidates(all_candidates[:3], camera_id=camera_id)
 
         # Broadcast gesture updates if any detected
         if gesture_results:
@@ -290,6 +336,7 @@ async def lifespan(app: FastAPI):
                 loop.call_soon_threadsafe(
                     asyncio.ensure_future,
                     broadcast_event("gesture", {
+                        "camera_id": camera_id,
                         "gestures": [
                             {
                                 "gesture": g.gesture,
@@ -304,13 +351,18 @@ async def lifespan(app: FastAPI):
             except RuntimeError:
                 pass
 
-    inference_engine.set_result_callback(on_detection)
+    inference_engine.set_result_callback(
+        lambda result: on_detection("default", result)
+    )
 
     # Start camera(s)
     if settings.camera_devices:
         # Multi-camera mode
         multi_camera = MultiCameraManager()
-        multi_camera.set_callback(lambda cam_id, result: on_detection(result))
+        video_api.set_multi_camera(multi_camera)
+        multi_camera.set_callback(
+            lambda cam_id, result: on_detection(cam_id, result)
+        )
         results = multi_camera.start()
         for cam_id, ok in results.items():
             if ok:
@@ -319,13 +371,20 @@ async def lifespan(app: FastAPI):
                 logger.warning(f"Multi-camera: /dev/video{cam_id} failed")
         if not any(results.values()):
             logger.warning("No cameras available - running in API-only mode")
+        active_camera_ids = [
+            camera_id for camera_id, ok in results.items() if ok
+        ]
     else:
         # Single camera mode
         camera_ok = camera.start()
         if camera_ok:
             inference_engine.start()
+            active_camera_ids = ["default"]
         else:
             logger.warning("Camera not available - running in API-only mode")
+            active_camera_ids = []
+
+    sync_sop_instances(state_machine, _sop_cache, active_camera_ids)
 
     # Start heartbeat background task
     heartbeat_task = asyncio.create_task(heartbeat_loop())
