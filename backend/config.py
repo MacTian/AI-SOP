@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     debug: bool = True
 
     # Camera
-    camera_device: int = 0
+    camera_device: int | str = 0
     camera_devices: str = ""  # comma-separated device IDs for multi-camera, e.g. "0,1,2"
     camera_fps: int = 15
     camera_width: int = 640

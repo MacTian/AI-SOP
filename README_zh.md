@@ -281,7 +281,7 @@ steps:
 
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
-| `SOP_CAMERA_DEVICE` | 0 | 摄像头设备号 |
+| `SOP_CAMERA_DEVICE` | 0 | 本地摄像头编号、RTSP/HTTP 视频流地址或视频文件路径 |
 | `SOP_CAMERA_DEVICES` | "" | 多摄像头设备号（逗号分隔，如 "0,1,2"） |
 | `SOP_CAMERA_FPS` | 15 | 采集帧率 |
 | `SOP_MODEL_PATH` | models/yolov8n.pt | YOLO 模型路径 |

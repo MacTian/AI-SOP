@@ -284,7 +284,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `SOP_CAMERA_DEVICE` | 0 | Camera device index |
+| `SOP_CAMERA_DEVICE` | 0 | Local camera index, RTSP/HTTP stream URL, or video file path |
 | `SOP_CAMERA_DEVICES` | "" | Multi-camera device IDs (comma-separated, e.g., "0,1,2") |
 | `SOP_CAMERA_FPS` | 15 | Capture frame rate |
 | `SOP_MODEL_PATH` | models/yolov8n.pt | YOLO model path |
