@@ -296,6 +296,13 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_SECRET_KEY` | sop-monitor-secret-key... | JWT signing key (change in production) |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token expiration (minutes) |
 | `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | Default admin password |
+| `SOP_WEBHOOK_URL` | "" | Optional signed event webhook URL |
+| `SOP_WEBHOOK_SECRET` | "" | HMAC secret for webhook signatures |
+| `SOP_MQTT_BROKER` | "" | Optional MQTT broker hostname |
+| `SOP_MQTT_PORT` | 1883 | MQTT broker port |
+| `SOP_MQTT_TOPIC` | ai-sop/events | MQTT event topic |
+| `SOP_MQTT_USERNAME` | "" | MQTT username |
+| `SOP_MQTT_PASSWORD` | "" | MQTT password |
 
 ## Testing
 

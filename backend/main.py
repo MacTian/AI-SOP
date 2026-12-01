@@ -28,6 +28,7 @@ from backend.inference.gesture_classifier import GestureClassifier
 from backend.models.database import init_db, SessionLocal
 from backend.models.record import OperationRecord
 from backend.observability.metrics import metrics
+from backend.integrations.events import EventDispatcher, build_event_dispatcher
 
 # Import routers
 from backend.api.ws import router as ws_router, heartbeat_loop, broadcast_event
@@ -55,6 +56,7 @@ multi_camera: MultiCameraManager | None = None
 state_machine: StateMachineEngine | None = None
 alert_manager: AlertManager | None = None
 rule_engine: RuleEngine | None = None
+event_dispatcher: EventDispatcher = EventDispatcher([])
 
 
 def _load_sop_rules(sop_mgr: SopManager, rules: RuleEngine):
@@ -124,7 +126,8 @@ def sync_sop_instances(state_machine, sops, camera_ids) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup and shutdown lifecycle."""
-    global camera, inference_engine, multi_camera, state_machine, alert_manager, rule_engine
+    global camera, inference_engine, multi_camera, state_machine
+    global alert_manager, rule_engine, event_dispatcher
 
     logger.info("Starting AI SOP Monitor...")
 
@@ -138,6 +141,7 @@ async def lifespan(app: FastAPI):
     state_machine = StateMachineEngine(strict_order=settings.strict_order)
     alert_manager = AlertManager()
     rule_engine = RuleEngine()
+    event_dispatcher = build_event_dispatcher(settings)
     sop_manager = SopManager()
     training_session = TrainingSession()
     step_analyzer = StepAnalyzer()
@@ -296,6 +300,31 @@ async def lifespan(app: FastAPI):
 
                 # Persist to DB
                 _save_record(event, screenshot_path)
+
+                if state_changed:
+                    external_payload = event.to_dict()
+                    external_payload["state_changed"] = True
+                    instance = state_machine.get_instance(
+                        event.sop_id,
+                        camera_id=camera_id,
+                    )
+                    if instance:
+                        step_status = instance.step_statuses.get(event.step_id)
+                        external_payload["step_status"] = (
+                            step_status.value if step_status else None
+                        )
+                    event_dispatcher.emit("sop_event", external_payload)
+                if alert:
+                    event_dispatcher.emit("alert", {
+                        "alert_id": alert.alert_id,
+                        "level": alert.level,
+                        "camera_id": alert.camera_id,
+                        "sop_id": alert.sop_id,
+                        "step_id": alert.step_id,
+                        "step_name": alert.step_name,
+                        "message": alert.message,
+                        "timestamp": alert.timestamp.isoformat(),
+                    })
 
                 # Broadcast via WebSocket (fire-and-forget from sync thread)
                 try:
@@ -470,6 +499,7 @@ async def health():
         "inference": inference_running,
         "inference_fps": round(inference_count / uptime, 3),
         "metrics": snapshot,
+        "integrations": event_dispatcher.status(),
     }
 
 

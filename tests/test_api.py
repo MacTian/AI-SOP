@@ -23,6 +23,7 @@ def test_health(client):
     assert "camera_count" in data
     assert "inference_fps" in data
     assert "metrics" in data
+    assert "integrations" in data
 
 
 # --- Auth API ---

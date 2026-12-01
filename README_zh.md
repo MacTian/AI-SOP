@@ -293,6 +293,13 @@ steps:
 | `SOP_SECRET_KEY` | sop-monitor-secret-key... | JWT 签名密钥（生产环境请修改） |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token 有效期（分钟） |
 | `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | 默认管理员密码 |
+| `SOP_WEBHOOK_URL` | "" | 可选的事件 Webhook 地址 |
+| `SOP_WEBHOOK_SECRET` | "" | Webhook HMAC 签名密钥 |
+| `SOP_MQTT_BROKER` | "" | 可选的 MQTT Broker 地址 |
+| `SOP_MQTT_PORT` | 1883 | MQTT Broker 端口 |
+| `SOP_MQTT_TOPIC` | ai-sop/events | MQTT 事件主题 |
+| `SOP_MQTT_USERNAME` | "" | MQTT 用户名 |
+| `SOP_MQTT_PASSWORD` | "" | MQTT 密码 |
 
 ## 测试
 
