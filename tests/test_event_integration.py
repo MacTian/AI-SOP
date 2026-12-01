@@ -1,6 +1,8 @@
 import hashlib
 import hmac
 import json
+import threading
+import time
 
 from backend.integrations.events import (
     EventDispatcher,
@@ -29,15 +31,103 @@ class FailingSink:
 
 def test_dispatcher_fans_out_and_isolates_failures():
     recording = RecordingSink()
-    dispatcher = EventDispatcher([recording, FailingSink()])
+    dispatcher = EventDispatcher(
+        [recording, FailingSink()],
+        max_attempts=1,
+        retry_base_seconds=0,
+    )
 
     dispatcher.emit("sop_event", {"sop_id": "test"})
+    assert dispatcher.flush(timeout=1)
 
     assert recording.events[0][0] == "sop_event"
     assert recording.events[0][1]["sop_id"] == "test"
     status = dispatcher.status()
-    assert status["delivery_count"] == 1
-    assert status["failure_count"] == 1
+    assert status["sinks"][0]["delivered"] == 1
+    assert status["sinks"][1]["dead_lettered"] == 1
+
+
+def test_emit_does_not_block_on_slow_sink():
+    started = threading.Event()
+    release = threading.Event()
+
+    class SlowSink:
+        name = "slow"
+
+        def emit(self, _event_type, _payload):
+            started.set()
+            release.wait(timeout=1)
+
+    dispatcher = EventDispatcher(
+        [SlowSink()],
+        max_attempts=1,
+        retry_base_seconds=0,
+    )
+
+    begin = time.monotonic()
+    dispatcher.emit("sop_event", {"sop_id": "test"})
+    elapsed = time.monotonic() - begin
+
+    assert elapsed < 0.1
+    assert started.wait(timeout=1)
+    release.set()
+    assert dispatcher.flush(timeout=1)
+
+
+def test_worker_retries_until_success():
+    class FlakySink:
+        name = "flaky"
+
+        def __init__(self):
+            self.attempts = 0
+
+        def emit(self, _event_type, _payload):
+            self.attempts += 1
+            if self.attempts < 3:
+                raise RuntimeError("temporary failure")
+
+    sink = FlakySink()
+    dispatcher = EventDispatcher(
+        [sink],
+        max_attempts=3,
+        retry_base_seconds=0,
+    )
+
+    dispatcher.emit("sop_event", {"sop_id": "test"})
+    assert dispatcher.flush(timeout=1)
+
+    status = dispatcher.status()["sinks"][0]
+    assert sink.attempts == 3
+    assert status["delivered"] == 1
+    assert status["failed_attempts"] == 2
+    assert status["dead_lettered"] == 0
+
+
+def test_full_queue_drops_instead_of_blocking():
+    started = threading.Event()
+    release = threading.Event()
+
+    class BlockingSink:
+        name = "blocking"
+
+        def emit(self, _event_type, _payload):
+            started.set()
+            release.wait(timeout=1)
+
+    dispatcher = EventDispatcher(
+        [BlockingSink()],
+        queue_size=1,
+        max_attempts=1,
+        retry_base_seconds=0,
+    )
+    assert dispatcher.emit("sop_event", {"sequence": 1})
+    assert started.wait(timeout=1)
+    assert dispatcher.emit("sop_event", {"sequence": 2})
+    assert dispatcher.emit("sop_event", {"sequence": 3}) is False
+
+    release.set()
+    assert dispatcher.flush(timeout=1)
+    assert dispatcher.status()["sinks"][0]["dropped"] == 1
 
 
 def test_webhook_sink_signs_request_body():
@@ -111,6 +201,10 @@ def test_build_event_dispatcher_uses_configured_sinks():
         mqtt_topic = "ai-sop/events"
         mqtt_username = ""
         mqtt_password = ""
+        event_queue_size = 10
+        event_max_attempts = 2
+        event_retry_base_seconds = 0
+        event_shutdown_flush_seconds = 1
 
     dispatcher = build_event_dispatcher(Config())
 

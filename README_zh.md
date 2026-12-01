@@ -73,7 +73,8 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 - **视频基准测试** — 对录制视频生成可复现的延迟和吞吐报告
 - **签名 Webhook** — 使用 HMAC-SHA256 和 `X-AI-SOP-Signature` 发送事件
 - **MQTT 事件** — 可选发布到 MQTT，用于 MES、PLC 网桥或外部自动化
-- **故障隔离 Sink** — 外部集成失败不会中断监控主循环
+- **非阻塞事件投递** — 每个 Sink 使用独立有界队列，慢 Webhook/MQTT 不会阻塞摄像头推理
+- **重试与死信统计** — 指数退避重试、丢弃计数、队列深度和死信指标
 
 ### AI 识别
 - **YOLO26 目标检测** — 默认实时检测 80 类物体，兼容旧版 YOLOv8 模型，并支持 mock 模式
@@ -393,6 +394,11 @@ steps:
 | `SOP_MQTT_TOPIC` | ai-sop/events | MQTT 事件主题 |
 | `SOP_MQTT_USERNAME` | "" | MQTT 用户名 |
 | `SOP_MQTT_PASSWORD` | "" | MQTT 密码 |
+| `SOP_EVENT_QUEUE_SIZE` | 1000 | 每个外部 Sink 的最大排队事件数 |
+| `SOP_EVENT_MAX_ATTEMPTS` | 3 | 事件进入死信前的最大投递次数 |
+| `SOP_EVENT_RETRY_BASE_SECONDS` | 1 | 指数退避初始延迟 |
+| `SOP_EVENT_RETRY_MAX_SECONDS` | 30 | 最大重试延迟 |
+| `SOP_EVENT_SHUTDOWN_FLUSH_SECONDS` | 5 | 优雅关闭时的队列刷新超时 |
 
 ## 测试
 
@@ -408,7 +414,7 @@ python3 -m pytest -q
 ## 运行指标与基准测试
 
 `GET /health` 返回摄像头数量、平均推理吞吐、运行时长、各摄像头推理延迟、
-重连次数和 SOP 事件数量。
+重连次数、SOP 事件数量，以及各 Sink 的队列、投递和死信指标。
 
 对录制视频执行可复现基准测试：
 

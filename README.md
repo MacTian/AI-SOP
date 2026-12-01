@@ -73,7 +73,8 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 - **Video Benchmark CLI** — Reproducible latency and throughput reports from recorded video
 - **Signed Webhooks** — HMAC-SHA256 signed event delivery with `X-AI-SOP-Signature`
 - **MQTT Events** — Optional MQTT publishing for MES, PLC bridges, or external automation
-- **Fault-Isolated Sinks** — External integration failures never interrupt the monitoring loop
+- **Non-Blocking Event Delivery** — One bounded queue per sink keeps slow Webhooks/MQTT away from camera inference
+- **Retry and Dead-Letter Accounting** — Exponential retry, dropped-event counts, queue depth, and dead-letter metrics
 
 ### AI Recognition
 - **YOLO26 Object Detection** — Default real-time detector for 80 object classes, with legacy YOLOv8 model support and mock mode for testing
@@ -394,6 +395,11 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_MQTT_TOPIC` | ai-sop/events | MQTT event topic |
 | `SOP_MQTT_USERNAME` | "" | MQTT username |
 | `SOP_MQTT_PASSWORD` | "" | MQTT password |
+| `SOP_EVENT_QUEUE_SIZE` | 1000 | Maximum queued events per external sink |
+| `SOP_EVENT_MAX_ATTEMPTS` | 3 | Delivery attempts before dead-lettering |
+| `SOP_EVENT_RETRY_BASE_SECONDS` | 1 | Initial exponential-backoff delay |
+| `SOP_EVENT_RETRY_MAX_SECONDS` | 30 | Maximum retry delay |
+| `SOP_EVENT_SHUTDOWN_FLUSH_SECONDS` | 5 | Graceful shutdown flush timeout |
 
 ## Testing
 
@@ -410,7 +416,8 @@ transport, security regressions, and API endpoints.
 ## Runtime Metrics and Benchmark
 
 `GET /health` reports camera count, average inference throughput, uptime,
-per-camera inference latency, reconnect count, and SOP event counts.
+per-camera inference latency, reconnect count, SOP event counts, and
+per-sink queue/delivery/dead-letter metrics.
 
 Run a reproducible benchmark on a recorded video:
 

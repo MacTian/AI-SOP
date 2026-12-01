@@ -510,6 +510,9 @@ async def lifespan(app: FastAPI):
         inference_engine.stop()
     if camera:
         camera.stop()
+    event_dispatcher.stop(
+        flush_timeout=settings.event_shutdown_flush_seconds,
+    )
 
 
 # Create FastAPI app
