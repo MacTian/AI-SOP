@@ -21,13 +21,14 @@ YOLO26 · PyTorch · FastAPI · Vue 3 · WebSocket · Docker
 
 </div>
 
-AI SOP Monitor is an open-source, end-to-end reference application for real-time SOP compliance monitoring. It combines YOLO26 object detection, configurable rules, a timeout-aware state machine, multi-level alerts, audit history, and a live Vue dashboard. It ships with mock mode and Docker support so you can explore the full workflow without specialized hardware.
+AI SOP Monitor is an open-source, end-to-end reference application for real-time SOP compliance monitoring. It combines USB/RTSP camera sources, YOLO26 object detection, configurable rules, a timeout-aware state machine, per-camera runtime isolation, multi-level alerts, audit history, and a live Vue dashboard. It also exposes runtime metrics, signed webhooks, MQTT events, and a video benchmark CLI.
 
 > **Building an assembly, inspection, training, or industrial vision workflow?** Fork it, replace the demo SOP, and adapt the rules to your process.
 
 ## Why Developers Star and Fork It
 
 - **A complete vertical slice, not another model demo** — camera capture, inference, event rules, SOP state, alerts, screenshots, SQLite records, REST API, WebSocket, and UI are already connected.
+- **Field-oriented runtime** — RTSP/HTTP sources, reconnects, camera-scoped SOP state, timeout supervision, health metrics, and external event sinks are built in.
 - **Try it without a camera or GPU** — mock detection mode and Docker Compose support let you start the full application without specialized hardware.
 - **Fork-friendly extension points** — replace models, add SOP YAML rules, connect more cameras, or integrate your own alerting and storage.
 - **A practical computer vision reference** — FastAPI + Vue 3 + PyTorch + OpenCV in one deployable project.
@@ -57,11 +58,22 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 ## Features
 
 ### Core Capabilities
-- **Real-time Video Stream** — MJPEG camera feed with YOLO detection overlays
-- **SOP State Machine** — Automatically tracks SOP step progress with timeout detection
+- **Flexible Camera Sources** — USB device index, RTSP/HTTP stream URL, or local video file through `SOP_CAMERA_DEVICE`
+- **Real-time Video Stream** — MJPEG camera feed with YOLO detection overlays and authenticated browser streaming
+- **Per-Camera Runtime Isolation** — Each camera owns its detector, SOP state, alerts, screenshots, records, and WebSocket events
+- **SOP Lifecycle Control** — Start and stop SOP instances from the API or dashboard
+- **SOP State Machine** — Tracks progress, strict ordering, hit-frame confirmation, and terminal timeout transitions
+- **Timeout Supervisor** — Background sweep creates timeout events, alerts, records, and WebSocket updates
 - **Hit Frame Confirmation** — Requires N consecutive frames of target detection to confirm step completion, preventing single-frame false triggers
 - **Rule Engine** — Configurable detection rules (object types, confidence thresholds, quantity requirements)
-- **Alert System** — Multi-level alerts (info/warning/error/critical) with escalation mechanism and audio notifications
+- **Alert System** — Thread-safe multi-level alerts (info/warning/error/critical) with escalation, deduplication, and audio notifications
+
+### Observability & Integration
+- **Runtime Metrics** — `GET /health` exposes uptime, camera count, inference throughput, per-camera latency, reconnects, and SOP event counts
+- **Video Benchmark CLI** — Reproducible latency and throughput reports from recorded video
+- **Signed Webhooks** — HMAC-SHA256 signed event delivery with `X-AI-SOP-Signature`
+- **MQTT Events** — Optional MQTT publishing for MES, PLC bridges, or external automation
+- **Fault-Isolated Sinks** — External integration failures never interrupt the monitoring loop
 
 ### AI Recognition
 - **YOLO26 Object Detection** — Default real-time detector for 80 object classes, with legacy YOLOv8 model support and mock mode for testing
@@ -100,8 +112,8 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 | Component | Requirement |
 |-----------|------------|
 | Python | 3.10+ |
-| Node.js | 18+ |
-| Camera | USB camera (/dev/video0), or use mock mode |
+| Node.js | 20 LTS recommended (18+ minimum) |
+| Camera | USB device, RTSP/HTTP stream, video file, or mock mode |
 | Operating System | Windows 10/11 + WSL2 or Ubuntu 22.04 |
 | GPU | Optional (automatically uses GPU inference if CUDA available) |
 
@@ -111,12 +123,11 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 
 ```bash
 # Python dependencies
-pip install fastapi uvicorn opencv-python numpy pydantic pydantic-settings \
-    aiofiles python-multipart pyyaml sqlalchemy ultralytics mediapipe torch
+pip install -r requirements.txt
 
-# Node.js dependencies (install nvm first)
-source ~/.nvm/nvm.sh && nvm use 18
-cd frontend && npm install
+# Node.js dependencies
+source ~/.nvm/nvm.sh && nvm use 20
+cd frontend && npm ci
 ```
 
 ### 2. Start Services
@@ -145,7 +156,8 @@ docker compose up --build
 |-----|-------------|
 | http://localhost:8000 | Full application (frontend + API + WebSocket) |
 | http://localhost:8000/docs | Swagger API documentation |
-| http://localhost:8000/video/stream | MJPEG video stream |
+| `http://localhost:8000/health` | Runtime and integration metrics |
+| `http://localhost:8000/video/stream?token=<JWT>` | Authenticated MJPEG video stream |
 
 **Development Mode:**
 
@@ -163,6 +175,7 @@ sop-monitor/
 │   ├── config.py                   # Pydantic Settings configuration
 │   ├── camera/
 │   │   ├── capture.py              # OpenCV camera capture thread
+│   │   ├── source.py               # Device/RTSP/file source parsing + credential-safe labels
 │   │   ├── multi_camera.py         # Multi-camera manager
 │   │   └── preprocessor.py         # Image preprocessing (resize, ROI, JPEG)
 │   ├── inference/
@@ -184,6 +197,12 @@ sop-monitor/
 │   │   └── sop_manager.py          # SOP YAML file CRUD
 │   ├── alert/
 │   │   └── manager.py              # Alert management (deduplication, escalation, rules)
+│   ├── observability/
+│   │   └── metrics.py              # Thread-safe runtime metrics
+│   ├── evaluation/
+│   │   └── benchmark.py            # Reproducible video benchmark
+│   ├── integrations/
+│   │   └── events.py               # Signed webhook + MQTT event sinks
 │   ├── training/
 │   │   ├── session.py              # Training recording session
 │   │   └── analyzer.py             # Step auto-recognition algorithm
@@ -228,8 +247,8 @@ sop-monitor/
 ├── sop_definitions/
 │   ├── example_assembly.yaml       # Example SOP
 │   └── templates/                  # 4 pre-built templates
-├── tests/                          # 161 test cases
-├── scripts/                        # Startup scripts
+├── tests/                          # 187 test cases
+├── scripts/                        # Startup + benchmark scripts
 ├── Dockerfile                      # Multi-stage build (frontend + backend)
 ├── docker-compose.yml              # Docker Compose service definition
 └── requirements.txt                # Python dependency list
@@ -275,11 +294,11 @@ steps:
 ### Monitor Data
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/monitor/status` | Current active SOP statuses |
-| POST | `/api/monitor/start/{sop_id}` | Start monitoring a SOP instance |
-| POST | `/api/monitor/stop/{sop_id}` | Stop a running SOP instance |
-| GET | `/api/monitor/sop/{sop_id}/state` | Get one SOP instance state |
-| GET | `/api/monitor/detection/candidates` | Top-3 candidate steps |
+| GET | `/api/monitor/status?camera_id=` | Current SOP statuses, optionally filtered by camera |
+| POST | `/api/monitor/start/{sop_id}?camera_id=default` | Start a SOP instance on one camera |
+| POST | `/api/monitor/stop/{sop_id}?camera_id=` | Stop one camera instance, or all instances when omitted |
+| GET | `/api/monitor/sop/{sop_id}/state?camera_id=default` | Get one camera's SOP state |
+| GET | `/api/monitor/detection/candidates?camera_id=` | Top-3 candidates, globally or for one camera |
 | GET | `/api/monitor/records` | Operation records query |
 | GET | `/api/monitor/records/export` | CSV export |
 | GET | `/api/monitor/alerts` | Recent alerts list |
@@ -288,14 +307,16 @@ steps:
 ### Video
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/video/stream` | MJPEG video stream |
-| GET | `/video/snapshot` | Single JPEG snapshot |
-| GET | `/screenshots/{filename}` | Get screenshot file (Bearer token required) |
-| GET | `/video/cameras` | List active cameras |
-| GET | `/video/stream/{camera_id}` | Specific camera MJPEG stream |
+| GET | `/video/stream?token=` | MJPEG video stream using Bearer header or query token |
+| GET | `/video/snapshot?token=` | Single JPEG snapshot using Bearer header or query token |
+| GET | `/screenshots/{filename}` | Get screenshot file (Bearer or query token required) |
+| GET | `/video/cameras` | List active camera IDs and display-safe source labels |
+| GET | `/video/stream/{camera_id}?token=` | Specific camera MJPEG stream |
 | POST | `/api/video/analyze` | Upload video file for analysis |
 
-Live `/video/*` endpoints are public so browser `<img>` tags can render the stream. Screenshot files are authenticated.
+Live video endpoints accept either `Authorization: Bearer <JWT>` or `?token=<JWT>`.
+The frontend uses the query token because browser `<img>` tags cannot attach an
+Authorization header.
 
 ### Training
 | Method | Path | Description |
@@ -342,6 +363,11 @@ Live `/video/*` endpoints are public so browser `<img>` tags can render the stre
 | DELETE | `/api/alerts/rules/{sop_id}/{step_id}` | Delete alert rule |
 | POST | `/api/alerts/acknowledge-all` | Acknowledge all alerts |
 
+### Health
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/health` | Camera count, inference throughput, latency, reconnect and event metrics |
+
 ## Configuration
 
 Configure via environment variables or `.env` file (prefix `SOP_`):
@@ -349,7 +375,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `SOP_CAMERA_DEVICE` | 0 | Local camera index, RTSP/HTTP stream URL, or video file path |
-| `SOP_CAMERA_DEVICES` | "" | Multi-camera device IDs (comma-separated, e.g., "0,1,2") |
+| `SOP_CAMERA_DEVICES` | "" | Multi-camera sources (comma-separated device indices or stream URLs) |
 | `SOP_CAMERA_FPS` | 15 | Capture frame rate |
 | `SOP_MODEL_PATH` | models/yolo26n.pt | YOLO model path |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | Detection confidence threshold |
@@ -357,6 +383,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | Default hit-frame confirmation count |
 | `SOP_STRICT_ORDER` | false | Strict order mode (disallow step skipping) |
 | `SOP_ALERT_COOLDOWN` | 30 | Alert deduplication cooldown (seconds) |
+| `SOP_TIMEOUT_CHECK_INTERVAL` | 2 | Seconds between timeout supervisor sweeps |
 | `SOP_SECRET_KEY` | Auto-generated if unset | JWT signing key (set a stable random value in production) |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token expiration (minutes) |
 | `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | Default admin password |
@@ -411,7 +438,7 @@ Admin account auto-created on first launch:
 ## Data Flow
 
 ```
-Camera(s) → CameraCapture (thread) → ImagePreprocessor → YOLO26 Detector
+Camera(s) → CameraSource → CameraCapture (thread) → ImagePreprocessor → YOLO26 Detector
                                                           ↓
                                                    MediaPipe HandExtractor
                                                           ↓
@@ -425,8 +452,8 @@ Camera(s) → CameraCapture (thread) → ImagePreprocessor → YOLO26 Detector
                                                           ↓
                                         ┌─────────────────┼─────────────────┐
                                    AlertManager      DB Record (SQLite)    WebSocket → Frontend
-                                        ↓
-                                   Screenshot saved
+                                        ↓                   ↓                    ↓
+                                  Timeout Sweep      Webhook / MQTT       Runtime Metrics
 ```
 
 ## Backend Architecture
@@ -438,6 +465,9 @@ Camera(s) → CameraCapture (thread) → ImagePreprocessor → YOLO26 Detector
 - **extractor/** — Detection→SOP event mapping via rule engine
 - **sop/** — SOP YAML CRUD, state machine with hit-frame confirmation
 - **alert/** — Alert deduplication, escalation, rule-based management
+- **observability/** — Runtime latency, throughput, reconnect, and event metrics
+- **evaluation/** — Recorded-video benchmark pipeline
+- **integrations/** — Signed webhook and MQTT event delivery
 - **training/** — Training recording sessions, step auto-recognition
 - **api/** — REST API routes (auth, SOP, monitor, video, training, YOLO labeling)
 - **models/** — SQLite database, ORM models (User, OperationRecord)
@@ -456,9 +486,11 @@ Camera(s) → CameraCapture (thread) → ImagePreprocessor → YOLO26 Detector
 2. **Category Mapping Layer** — SOP semantic names (board, tool, solder) → configurable COCO detectable class mapping
 3. **Hit-Frame Confirmation** — Requires `confirm_frames` (default 3) consecutive detections to advance steps, preventing false triggers
 4. **Strict Order Mode** — Optional `strict_order` configuration to reject non-current step events
-5. **Multi-Camera Support** — Each camera runs independent capture+inference pipeline with unified callback
+5. **Per-Camera Isolation** — Each camera owns its detector, SOP state, alerts, screenshots, records, and WebSocket events
 6. **Feature Fusion** — YOLO features (80 classes × count+confidence = 160-dim) + MediaPipe hand landmarks (126-dim) = 286-dim fusion vector
 7. **Dual Delivery** — FastAPI serves both REST API and built Vue SPA (catch-all route)
+8. **Runtime Supervision** — Background timeout sweeps create terminal events without blocking camera inference
+9. **Fault-Isolated Integrations** — Webhook/MQTT delivery failures are counted and never propagate into monitoring
 
 ## Contributing
 

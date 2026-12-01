@@ -21,13 +21,14 @@ YOLO26 · PyTorch · FastAPI · Vue 3 · WebSocket · Docker
 
 </div>
 
-AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目。它将 YOLO26 目标检测、可配置规则、带超时处理的状态机、多级告警、审计历史和 Vue 实时看板连接成一条完整链路，并提供 mock 模式和 Docker 支持，让你无需专用硬件也能快速体验完整流程。
+AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目。它将 USB/RTSP 摄像头源、YOLO26 目标检测、可配置规则、超时状态机、摄像头级运行隔离、多级告警、审计历史和 Vue 实时看板连接成一条完整链路，并提供运行指标、签名 Webhook、MQTT 事件和视频基准测试。
 
 > **正在搭建装配、质检、培训或工业视觉流程？** Fork 这个项目，替换示例 SOP，再把规则改造成你的业务流程。
 
 ## 为什么值得 Star 和 Fork
 
 - **完整业务闭环，不只是一个模型 Demo** — 摄像头采集、推理、规则、SOP 状态、告警、截图、SQLite 记录、REST API、WebSocket 和前端界面已经打通。
+- **面向现场运行的底座** — 内置 RTSP/HTTP 源、重连、摄像头级 SOP 状态、超时监督、健康指标和外部事件出口。
 - **没有摄像头或 GPU 也能体验** — mock 检测模式和 Docker Compose 支持让你无需专用硬件即可启动完整应用。
 - **适合二次开发** — 可替换模型、增加 SOP YAML 规则、接入更多摄像头，或对接自己的告警和存储系统。
 - **一份可落地的计算机视觉参考** — FastAPI + Vue 3 + PyTorch + OpenCV 集中在同一个可部署项目里。
@@ -57,11 +58,22 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 ## 功能特性
 
 ### 核心能力
-- **实时视频流** — MJPEG 摄像头画面，叠加 YOLO 检测框
-- **SOP 状态机** — 自动跟踪 SOP 步骤进度，支持超时检测
+- **灵活摄像头源** — 通过 `SOP_CAMERA_DEVICE` 支持 USB 编号、RTSP/HTTP 地址或本地视频文件
+- **实时视频流** — MJPEG 摄像头画面，叠加 YOLO 检测框，并支持浏览器认证流
+- **摄像头级运行隔离** — 每路摄像头拥有独立 Detector、SOP 状态、告警、截图、记录和 WebSocket 事件
+- **SOP 生命周期控制** — 可从 API 或 Dashboard 启动、停止 SOP 实例
+- **SOP 状态机** — 跟踪步骤进度、严格顺序、命中帧确认和终态超时流转
+- **超时监督** — 后台扫描并生成超时事件、告警、记录和 WebSocket 更新
 - **命中帧确认** — 连续 N 帧检测到目标才确认步骤完成，防止单帧误触发
 - **规则引擎** — 可配置的检测规则（目标类型、置信度、数量要求）
-- **告警系统** — 多级告警（info/warning/error/critical），支持升级机制和声音提示
+- **告警系统** — 并发安全的多级告警（info/warning/error/critical），支持升级、去重和声音提示
+
+### 可观测与集成
+- **运行指标** — `GET /health` 返回运行时长、摄像头数量、推理吞吐、各路延迟、重连次数和 SOP 事件数
+- **视频基准测试** — 对录制视频生成可复现的延迟和吞吐报告
+- **签名 Webhook** — 使用 HMAC-SHA256 和 `X-AI-SOP-Signature` 发送事件
+- **MQTT 事件** — 可选发布到 MQTT，用于 MES、PLC 网桥或外部自动化
+- **故障隔离 Sink** — 外部集成失败不会中断监控主循环
 
 ### AI 识别
 - **YOLO26 目标检测** — 默认实时检测 80 类物体，兼容旧版 YOLOv8 模型，并支持 mock 模式
@@ -100,8 +112,8 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 | 组件 | 要求 |
 |------|------|
 | Python | 3.10+ |
-| Node.js | 18+ |
-| 摄像头 | USB 摄像头（/dev/video0），或使用 mock 模式 |
+| Node.js | 推荐 20 LTS（最低 18+） |
+| 摄像头 | USB 设备、RTSP/HTTP 流、视频文件，或 mock 模式 |
 | 操作系统 | Windows 10/11 + WSL2 或 Ubuntu 22.04 |
 | GPU | 可选（有 CUDA 则自动使用 GPU 推理） |
 
@@ -111,12 +123,11 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 
 ```bash
 # Python 依赖
-pip install fastapi uvicorn opencv-python numpy pydantic pydantic-settings \
-    aiofiles python-multipart pyyaml sqlalchemy ultralytics mediapipe torch
+pip install -r requirements.txt
 
-# Node.js 依赖（需先安装 nvm）
-source ~/.nvm/nvm.sh && nvm use 18
-cd frontend && npm install
+# Node.js 依赖
+source ~/.nvm/nvm.sh && nvm use 20
+cd frontend && npm ci
 ```
 
 ### 2. 启动服务
@@ -145,7 +156,8 @@ SPA 模式（推荐）：
 |------|------|
 | http://localhost:8000 | 完整应用（前端 + API + WebSocket） |
 | http://localhost:8000/docs | Swagger API 文档 |
-| http://localhost:8000/video/stream | MJPEG 视频流 |
+| `http://localhost:8000/health` | 运行指标与集成状态 |
+| `http://localhost:8000/video/stream?token=<JWT>` | 认证后的 MJPEG 视频流 |
 
 开发模式：
 
@@ -163,6 +175,7 @@ sop-monitor/
 │   ├── config.py                   # Pydantic Settings 配置
 │   ├── camera/
 │   │   ├── capture.py              # OpenCV 摄像头采集线程
+│   │   ├── source.py               # 设备/RTSP/文件源解析与凭据脱敏
 │   │   ├── multi_camera.py         # 多摄像头管理器
 │   │   └── preprocessor.py         # 图像预处理（resize, ROI, JPEG）
 │   ├── inference/
@@ -184,6 +197,12 @@ sop-monitor/
 │   │   └── sop_manager.py          # SOP YAML 文件 CRUD
 │   ├── alert/
 │   │   └── manager.py              # 告警管理（去重、升级、规则配置）
+│   ├── observability/
+│   │   └── metrics.py              # 线程安全运行指标
+│   ├── evaluation/
+│   │   └── benchmark.py            # 可复现视频基准测试
+│   ├── integrations/
+│   │   └── events.py               # 签名 Webhook + MQTT 事件 Sink
 │   ├── training/
 │   │   ├── session.py              # 训练录像会话
 │   │   └── analyzer.py             # 步骤自动识别算法
@@ -228,8 +247,8 @@ sop-monitor/
 ├── sop_definitions/
 │   ├── example_assembly.yaml       # 示例 SOP
 │   └── templates/                  # 4 个预置模板
-├── tests/                          # 161 个测试用例
-├── scripts/                        # 启动脚本
+├── tests/                          # 187 个测试用例
+├── scripts/                        # 启动与基准测试脚本
 ├── Dockerfile                      # 多阶段构建（前端 + 后端）
 ├── docker-compose.yml              # Docker Compose 服务定义
 └── requirements.txt                # Python 依赖清单
@@ -275,11 +294,11 @@ steps:
 ### 监控数据
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/api/monitor/status` | 当前所有活跃 SOP 状态 |
-| POST | `/api/monitor/start/{sop_id}` | 启动一个 SOP 监控实例 |
-| POST | `/api/monitor/stop/{sop_id}` | 停止正在运行的 SOP 实例 |
-| GET | `/api/monitor/sop/{sop_id}/state` | 获取单个 SOP 实例状态 |
-| GET | `/api/monitor/detection/candidates` | Top3 候选步骤 |
+| GET | `/api/monitor/status?camera_id=` | 当前 SOP 状态，可按摄像头筛选 |
+| POST | `/api/monitor/start/{sop_id}?camera_id=default` | 在指定摄像头启动 SOP 实例 |
+| POST | `/api/monitor/stop/{sop_id}?camera_id=` | 停止指定摄像头实例；省略时停止该 SOP 全部实例 |
+| GET | `/api/monitor/sop/{sop_id}/state?camera_id=default` | 获取指定摄像头的 SOP 状态 |
+| GET | `/api/monitor/detection/candidates?camera_id=` | Top3 候选步骤，可全局或按摄像头查询 |
 | GET | `/api/monitor/records` | 操作记录查询 |
 | GET | `/api/monitor/records/export` | CSV 导出 |
 | GET | `/api/monitor/alerts` | 最近告警列表 |
@@ -288,14 +307,15 @@ steps:
 ### 视频
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/video/stream` | MJPEG 视频流 |
-| GET | `/video/snapshot` | 单帧 JPEG 截图 |
-| GET | `/screenshots/{filename}` | 获取截图（需要 Bearer Token） |
-| GET | `/video/cameras` | 列出活跃摄像头 |
-| GET | `/video/stream/{camera_id}` | 指定摄像头 MJPEG 流 |
+| GET | `/video/stream?token=` | MJPEG 视频流，支持 Bearer Header 或查询参数 Token |
+| GET | `/video/snapshot?token=` | 单帧 JPEG 截图，支持 Bearer Header 或查询参数 Token |
+| GET | `/screenshots/{filename}` | 获取截图（Bearer 或查询参数 Token） |
+| GET | `/video/cameras` | 列出活跃摄像头 ID 和脱敏源标签 |
+| GET | `/video/stream/{camera_id}?token=` | 指定摄像头 MJPEG 流 |
 | POST | `/api/video/analyze` | 上传视频文件分析 |
 
-`/video/*` 实时端点保持公开，以便浏览器 `<img>` 直接渲染视频流；截图文件需要认证。
+实时视频端点支持 `Authorization: Bearer <JWT>` 或 `?token=<JWT>`。
+前端使用查询参数 Token，因为浏览器 `<img>` 无法附加 Authorization Header。
 
 ### 训练
 | 方法 | 路径 | 说明 |
@@ -342,6 +362,11 @@ steps:
 | DELETE | `/api/alerts/rules/{sop_id}/{step_id}` | 删除告警规则 |
 | POST | `/api/alerts/acknowledge-all` | 确认全部告警 |
 
+### 健康检查
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/health` | 摄像头数量、推理吞吐、延迟、重连和事件指标 |
+
 ## 配置项
 
 通过环境变量或 `.env` 文件配置（前缀 `SOP_`）：
@@ -349,7 +374,7 @@ steps:
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
 | `SOP_CAMERA_DEVICE` | 0 | 本地摄像头编号、RTSP/HTTP 视频流地址或视频文件路径 |
-| `SOP_CAMERA_DEVICES` | "" | 多摄像头设备号（逗号分隔，如 "0,1,2"） |
+| `SOP_CAMERA_DEVICES` | "" | 多摄像头源（逗号分隔的设备编号或视频流地址） |
 | `SOP_CAMERA_FPS` | 15 | 采集帧率 |
 | `SOP_MODEL_PATH` | models/yolo26n.pt | YOLO 模型路径 |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | 检测置信度阈值 |
@@ -357,6 +382,7 @@ steps:
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | 默认命中帧确认数 |
 | `SOP_STRICT_ORDER` | false | 严格顺序模式（禁止跳步） |
 | `SOP_ALERT_COOLDOWN` | 30 | 告警去重冷却（秒） |
+| `SOP_TIMEOUT_CHECK_INTERVAL` | 2 | 超时监督扫描间隔（秒） |
 | `SOP_SECRET_KEY` | 未设置时自动生成 | JWT 签名密钥（生产环境请设置稳定的随机值） |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token 有效期（分钟） |
 | `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | 默认管理员密码 |
@@ -409,7 +435,7 @@ python3 scripts/benchmark.py sample.mp4 \
 ## 运行流程
 
 ```
-摄像头 → 采集线程 → 预处理 → YOLO26 检测 → 规则引擎 → 状态机（命中帧确认）→ 告警管理
+摄像头源 → 采集线程 → 预处理 → YOLO26 检测 → 规则引擎 → 状态机（命中帧确认）→ 告警管理
                                     ↓                                           ↓
                               MediaPipe 手部                               自动截图归档
                                     ↓                                           ↓
@@ -417,7 +443,7 @@ python3 scripts/benchmark.py sample.mp4 \
                                     ↓                                           ↓
                             Top3 候选计算                                  WebSocket 广播
                                     ↓                                           ↓
-                              Dashboard 显示                              ECharts 图表
+                              Dashboard 显示                         超时监督 / 指标 / 外部事件
 ```
 
 ## 后端架构
@@ -429,6 +455,9 @@ python3 scripts/benchmark.py sample.mp4 \
 - **extractor/** — 通过规则引擎完成检测结果到 SOP 事件的映射
 - **sop/** — SOP YAML CRUD、带命中帧确认的状态机
 - **alert/** — 告警去重、升级和规则管理
+- **observability/** — 运行延迟、吞吐、重连和事件指标
+- **evaluation/** — 录制视频基准测试流水线
+- **integrations/** — 签名 Webhook 和 MQTT 事件投递
 - **training/** — 训练录像会话、步骤自动识别
 - **api/** — REST API 路由（认证、SOP、监控、视频、训练、YOLO 标注）
 - **models/** — SQLite 数据库和 ORM 模型（User、OperationRecord）
@@ -447,9 +476,11 @@ python3 scripts/benchmark.py sample.mp4 \
 2. **类别映射层** — 将 SOP 语义名称（board、tool、solder）映射到可配置的 COCO 检测类别
 3. **命中帧确认** — 要求连续 `confirm_frames` 次检测（默认 3）才推进步骤，降低误触发
 4. **严格顺序模式** — 可通过 `strict_order` 配置拒绝非当前步骤事件
-5. **多摄像头支持** — 每个摄像头运行独立采集与推理流水线，通过统一回调汇总
+5. **摄像头级隔离** — 每路摄像头拥有独立 Detector、SOP 状态、告警、截图、记录和 WebSocket 事件
 6. **特征融合** — YOLO 特征（80 类 × 数量和置信度 = 160 维）与 MediaPipe 手部关键点（126 维）组成 286 维融合向量
 7. **双形态交付** — FastAPI 同时提供 REST API 和构建后的 Vue SPA（catch-all 路由）
+8. **运行监督** — 后台超时扫描生成终态事件，不阻塞摄像头推理
+9. **故障隔离集成** — Webhook/MQTT 投递失败只计入指标，不会传入监控主循环
 
 ## 参与贡献
 
