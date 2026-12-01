@@ -53,7 +53,11 @@ class MultiCameraManager:
 
         for camera_id, source in sources:
             camera = CameraCapture(device=source)
-            engine = InferenceEngine(camera, Detector())
+            engine = InferenceEngine(
+                camera,
+                Detector(),
+                camera_id=camera_id,
+            )
 
             engine.set_result_callback(
                 lambda result, cid=camera_id: self._on_result(cid, result)

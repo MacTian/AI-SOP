@@ -303,6 +303,23 @@ python3 -m pytest tests/ -v
 
 125 个测试覆盖：SOP schema、状态机（含命中帧确认 + 严格顺序）、规则引擎、告警管理、检测器、SOP 管理、训练功能、LSTM 分类器、多摄像头、JWT 认证、全部 API 端点。
 
+## 运行指标与基准测试
+
+`GET /health` 返回摄像头数量、平均推理吞吐、运行时长、各摄像头推理延迟、
+重连次数和 SOP 事件数量。
+
+对录制视频执行可复现基准测试：
+
+```bash
+python3 scripts/benchmark.py sample.mp4 \
+  --model models/yolo26n.pt \
+  --sample-fps 2 \
+  --max-frames 500 \
+  --output benchmark.json
+```
+
+输出 JSON 包含处理 FPS、实际耗时、检测总数和延迟 mean/p50/p95/max。
+
 ## 默认账户
 
 首次启动自动创建管理员账户：

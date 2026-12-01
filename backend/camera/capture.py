@@ -9,6 +9,7 @@ import numpy as np
 
 from backend.config import settings
 from backend.camera.source import CameraSource
+from backend.observability.metrics import metrics
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,7 @@ class CameraCapture:
 
         self._cap = cv2.VideoCapture(self.source.open_value)
         if not self._cap.isOpened():
+            metrics.record_reconnect(self.source.label)
             if self.source.kind == "device":
                 current = int(self.source.open_value)
                 alt = 1 if current == 0 else 0
@@ -100,4 +102,5 @@ class CameraCapture:
             fail_count = 0  # Reset on success
             with self._lock:
                 self._frame = frame
+            metrics.record_frame(self.source.label)
             time.sleep(interval)

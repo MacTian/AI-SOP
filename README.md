@@ -306,6 +306,24 @@ python -m pytest tests/ -v
 
 125 test cases covering: SOP schema, state machine (hit-frame confirmation + strict order), rule engine, alert management, detector, SOP management, training functions, LSTM classifier, multi-camera, JWT auth, all API endpoints.
 
+## Runtime Metrics and Benchmark
+
+`GET /health` reports camera count, average inference throughput, uptime,
+per-camera inference latency, reconnect count, and SOP event counts.
+
+Run a reproducible benchmark on a recorded video:
+
+```bash
+python3 scripts/benchmark.py sample.mp4 \
+  --model models/yolo26n.pt \
+  --sample-fps 2 \
+  --max-frames 500 \
+  --output benchmark.json
+```
+
+The JSON result includes processed FPS, wall time, detection totals, and
+latency mean/p50/p95/max.
+
 ## Default Account
 
 Admin account auto-created on first launch:

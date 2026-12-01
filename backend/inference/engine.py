@@ -10,6 +10,7 @@ from backend.config import settings
 from backend.camera.capture import CameraCapture
 from backend.camera.preprocessor import ImagePreprocessor
 from backend.inference.detector import Detector, DetectionResult
+from backend.observability.metrics import metrics
 
 logger = logging.getLogger(__name__)
 
@@ -21,8 +22,14 @@ class InferenceEngine:
     Results are available via `get_latest_result()` and a callback.
     """
 
-    def __init__(self, camera: CameraCapture, detector: Detector | None = None):
+    def __init__(
+        self,
+        camera: CameraCapture,
+        detector: Detector | None = None,
+        camera_id: str = "default",
+    ):
         self.camera = camera
+        self.camera_id = camera_id
         self.preprocessor = ImagePreprocessor()
         self.detector = detector or Detector()
 
@@ -67,6 +74,32 @@ class InferenceEngine:
         with self._lock:
             return self._latest_annotated_frame
 
+    @property
+    def is_running(self) -> bool:
+        return self._running
+
+    def _process_frame(self, processed: np.ndarray) -> DetectionResult:
+        """Run one detect/annotate/metrics/callback cycle."""
+        result = self.detector.detect(processed)
+        annotated = self.detector.annotate_frame(processed, result)
+
+        metrics.record_inference(
+            self.camera_id,
+            result.inference_time * 1000,
+        )
+
+        with self._lock:
+            self._latest_processed_frame = processed
+            self._latest_result = result
+            self._latest_annotated_frame = annotated
+
+        if self._on_result_callback:
+            try:
+                self._on_result_callback(result)
+            except Exception as e:
+                logger.error(f"Result callback error: {e}")
+        return result
+
     def _inference_loop(self):
         """Main loop: grab frame → preprocess → detect → annotate at interval."""
         while self._running:
@@ -78,23 +111,7 @@ class InferenceEngine:
             # Preprocess
             processed = self.preprocessor.process(frame)
 
-            # Detect
-            result = self.detector.detect(processed)
-
-            # Annotate frame with detection boxes
-            annotated = self.detector.annotate_frame(processed, result)
-
-            with self._lock:
-                self._latest_frame = frame
-                self._latest_processed_frame = processed
-                self._latest_result = result
-                self._latest_annotated_frame = annotated
-
-            # Notify callback
-            if self._on_result_callback:
-                try:
-                    self._on_result_callback(result)
-                except Exception as e:
-                    logger.error(f"Result callback error: {e}")
+            self._latest_frame = frame
+            self._process_frame(processed)
 
             time.sleep(settings.inference_interval)

@@ -27,6 +27,7 @@ from backend.inference.hand_extractor import HandExtractor
 from backend.inference.gesture_classifier import GestureClassifier
 from backend.models.database import init_db, SessionLocal
 from backend.models.record import OperationRecord
+from backend.observability.metrics import metrics
 
 # Import routers
 from backend.api.ws import router as ws_router, heartbeat_loop, broadcast_event
@@ -273,6 +274,7 @@ async def lifespan(app: FastAPI):
                 event.camera_id = camera_id
                 state_changed = state_machine.process_event(event)
                 alert = alert_manager.process_event(event)
+                metrics.record_event(camera_id, event.status)
 
                 # Save screenshot for important state changes
                 screenshot_path = None
@@ -433,6 +435,44 @@ app.include_router(labeling_router)
 app.include_router(yolo_training_router)
 
 
+@app.get("/")
+async def root():
+    """Root endpoint serves the SPA when built, else API info."""
+    if _static_dir.is_dir():
+        from fastapi.responses import FileResponse
+        return FileResponse(str(_static_dir / "index.html"))
+    return {
+        "name": settings.app_name,
+        "version": "0.1.0",
+        "status": "running",
+    }
+
+
+@app.get("/health")
+async def health():
+    snapshot = metrics.snapshot()
+    camera_count = (
+        len(multi_camera.get_active_cameras())
+        if multi_camera
+        else int(bool(camera and camera.is_running))
+    )
+    inference_running = (
+        any(engine.is_running for engine in multi_camera._engines.values())
+        if multi_camera
+        else bool(inference_engine and inference_engine.is_running)
+    )
+    uptime = max(snapshot["uptime_seconds"], 0.001)
+    inference_count = snapshot["totals"]["inference_count"]
+    return {
+        "status": "ok",
+        "camera": camera_count > 0,
+        "camera_count": camera_count,
+        "inference": inference_running,
+        "inference_fps": round(inference_count / uptime, 3),
+        "metrics": snapshot,
+    }
+
+
 # Serve built frontend as SPA (static/ directory)
 _static_dir = Path(__file__).parent.parent / "static"
 if _static_dir.is_dir():
@@ -453,23 +493,3 @@ if _static_dir.is_dir():
         return FileResponse(str(_static_dir / "index.html"))
 
 
-@app.get("/")
-async def root():
-    """Root endpoint — serves SPA index.html when static exists, else API info."""
-    if _static_dir.is_dir():
-        from fastapi.responses import FileResponse
-        return FileResponse(str(_static_dir / "index.html"))
-    return {
-        "name": settings.app_name,
-        "version": "0.1.0",
-        "status": "running",
-    }
-
-
-@app.get("/health")
-async def health():
-    return {
-        "status": "ok",
-        "camera": camera.is_running if camera else False,
-        "inference": inference_engine._running if inference_engine else False,
-    }

@@ -117,9 +117,10 @@ def test_start_creates_one_detector_per_camera(monkeypatch):
             return None
 
     class FakeEngine:
-        def __init__(self, camera, detector):
+        def __init__(self, camera, detector, camera_id="default"):
             self.camera = camera
             self.detector = detector
+            self.camera_id = camera_id
 
         def set_result_callback(self, _callback):
             return None

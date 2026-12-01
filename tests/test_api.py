@@ -20,6 +20,9 @@ def test_health(client):
     assert data["status"] == "ok"
     assert "camera" in data
     assert "inference" in data
+    assert "camera_count" in data
+    assert "inference_fps" in data
+    assert "metrics" in data
 
 
 # --- Auth API ---
