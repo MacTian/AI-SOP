@@ -13,6 +13,7 @@ class SopEvent:
     status: str  # detected, completed, skipped, error, timeout
     confidence: float = 0.0
     details: dict = field(default_factory=dict)
+    camera_id: str = "default"
     timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def to_dict(self) -> dict:
@@ -23,5 +24,6 @@ class SopEvent:
             "status": self.status,
             "confidence": self.confidence,
             "details": self.details,
+            "camera_id": self.camera_id,
             "timestamp": self.timestamp.isoformat(),
         }

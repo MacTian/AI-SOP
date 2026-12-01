@@ -284,7 +284,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `SOP_CAMERA_DEVICE` | 0 | Camera device index |
+| `SOP_CAMERA_DEVICE` | 0 | Local camera index, RTSP/HTTP stream URL, or video file path |
 | `SOP_CAMERA_DEVICES` | "" | Multi-camera device IDs (comma-separated, e.g., "0,1,2") |
 | `SOP_CAMERA_FPS` | 15 | Capture frame rate |
 | `SOP_MODEL_PATH` | models/yolov8n.pt | YOLO model path |
@@ -296,6 +296,13 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_SECRET_KEY` | sop-monitor-secret-key... | JWT signing key (change in production) |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token expiration (minutes) |
 | `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | Default admin password |
+| `SOP_WEBHOOK_URL` | "" | Optional signed event webhook URL |
+| `SOP_WEBHOOK_SECRET` | "" | HMAC secret for webhook signatures |
+| `SOP_MQTT_BROKER` | "" | Optional MQTT broker hostname |
+| `SOP_MQTT_PORT` | 1883 | MQTT broker port |
+| `SOP_MQTT_TOPIC` | ai-sop/events | MQTT event topic |
+| `SOP_MQTT_USERNAME` | "" | MQTT username |
+| `SOP_MQTT_PASSWORD` | "" | MQTT password |
 
 ## Testing
 
@@ -304,7 +311,25 @@ cd /home/mac/AI-SOP
 python -m pytest tests/ -v
 ```
 
-125 test cases covering: SOP schema, state machine (hit-frame confirmation + strict order), rule engine, alert management, detector, SOP management, training functions, LSTM classifier, multi-camera, JWT auth, all API endpoints.
+172 test cases covering: SOP schema, state machine (hit-frame confirmation + strict order), rule engine, alert management, detector, SOP management, training functions, LSTM classifier, per-camera isolation, runtime metrics, event sinks, JWT auth, all API endpoints.
+
+## Runtime Metrics and Benchmark
+
+`GET /health` reports camera count, average inference throughput, uptime,
+per-camera inference latency, reconnect count, and SOP event counts.
+
+Run a reproducible benchmark on a recorded video:
+
+```bash
+python3 scripts/benchmark.py sample.mp4 \
+  --model models/yolo26n.pt \
+  --sample-fps 2 \
+  --max-frames 500 \
+  --output benchmark.json
+```
+
+The JSON result includes processed FPS, wall time, detection totals, and
+latency mean/p50/p95/max.
 
 ## Default Account
 

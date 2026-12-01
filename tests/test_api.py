@@ -8,9 +8,12 @@ import pytest
 def test_root(client):
     resp = client.get("/")
     assert resp.status_code == 200
-    data = resp.json()
-    assert data["name"] == "AI SOP Monitor"
-    assert data["status"] == "running"
+    if "application/json" in resp.headers.get("content-type", ""):
+        data = resp.json()
+        assert data["name"] == "AI SOP Monitor"
+        assert data["status"] == "running"
+    else:
+        assert "text/html" in resp.headers.get("content-type", "")
 
 
 def test_health(client):
@@ -20,6 +23,10 @@ def test_health(client):
     assert data["status"] == "ok"
     assert "camera" in data
     assert "inference" in data
+    assert "camera_count" in data
+    assert "inference_fps" in data
+    assert "metrics" in data
+    assert "integrations" in data
 
 
 # --- Auth API ---
@@ -129,6 +136,61 @@ def test_monitor_records_with_limit(client, auth_headers):
     assert resp.status_code == 200
 
 
+def test_monitor_records_include_camera_id(client, auth_headers):
+    from backend.models.database import SessionLocal
+    from backend.models.record import OperationRecord
+
+    db = SessionLocal()
+    try:
+        record = OperationRecord(
+            sop_id="camera_record_test",
+            step_id="s1",
+            step_name="Step 1",
+            status="detected",
+            confidence=0.9,
+            camera_id="camera-0",
+        )
+        db.add(record)
+        db.commit()
+    finally:
+        db.close()
+
+    resp = client.get(
+        "/api/monitor/records?sop_id=camera_record_test",
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == 200
+    assert resp.json()["records"][0]["camera_id"] == "camera-0"
+
+
+def test_monitor_candidates_support_camera_filter(client, auth_headers):
+    from backend.api import monitor as monitor_api
+
+    monitor_api.update_candidates(
+        [{
+            "sop_id": "test",
+            "step_id": "s1",
+            "step_name": "Step 1",
+            "confidence": 0.9,
+            "match_ratio": 1.0,
+            "score": 0.9,
+            "matched_objects": ["person"],
+        }],
+        camera_id="camera-0",
+    )
+
+    resp = client.get(
+        "/api/monitor/detection/candidates?camera_id=camera-0",
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == 200
+    candidates = resp.json()["candidates"]
+    assert len(candidates) == 1
+    assert candidates[0]["camera_id"] == "camera-0"
+
+
 # --- Alert Config API ---
 
 def test_alert_rules_empty(client, auth_headers):
@@ -194,10 +256,19 @@ def test_stats_sop_completion(client, auth_headers):
 
 # --- Video API ---
 
-def test_video_snapshot_no_camera(client):
-    # Video endpoints are public (no auth required)
-    resp = client.get("/video/snapshot")
-    assert resp.status_code == 200
+def test_video_snapshot_requires_auth_and_camera(client, auth_headers):
+    unauthenticated = client.get("/video/snapshot")
+    assert unauthenticated.status_code == 401
+
+    authenticated = client.get(
+        "/video/snapshot",
+        headers=auth_headers,
+    )
+    assert authenticated.status_code == 503
+
+    token = auth_headers["Authorization"].split(" ", 1)[1]
+    query_authenticated = client.get(f"/video/snapshot?token={token}")
+    assert query_authenticated.status_code == 503
 
 
 # --- Template API ---

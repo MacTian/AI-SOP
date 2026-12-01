@@ -12,6 +12,7 @@ class OperationRecord(Base):
     __tablename__ = "operation_records"
 
     id = Column(Integer, primary_key=True, index=True)
+    camera_id = Column(String, index=True, nullable=False, default="default")
     sop_id = Column(String, index=True, nullable=False)
     step_id = Column(String, nullable=False)
     step_name = Column(String, nullable=False)

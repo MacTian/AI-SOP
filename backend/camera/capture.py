@@ -8,6 +8,8 @@ import cv2
 import numpy as np
 
 from backend.config import settings
+from backend.camera.source import CameraSource
+from backend.observability.metrics import metrics
 
 logger = logging.getLogger(__name__)
 
@@ -19,8 +21,13 @@ class CameraCapture:
     Latest frame is always available via `get_frame()`.
     """
 
-    def __init__(self, device: int | None = None):
-        self._device = device if device is not None else settings.camera_device
+    def __init__(
+        self,
+        device: int | str | CameraSource | None = None,
+    ):
+        if device is None:
+            device = settings.camera_device
+        self.source = CameraSource.parse(device)
         self._cap: cv2.VideoCapture | None = None
         self._frame: np.ndarray | None = None
         self._lock = threading.Lock()
@@ -33,14 +40,16 @@ class CameraCapture:
             logger.warning("Camera capture already running")
             return True
 
-        self._cap = cv2.VideoCapture(self._device)
+        self._cap = cv2.VideoCapture(self.source.open_value)
         if not self._cap.isOpened():
-            # Try alternate device
-            alt = 1 if self._device == 0 else 0
-            logger.warning(f"Cannot open /dev/video{self._device}, trying /dev/video{alt}")
-            self._cap = cv2.VideoCapture(alt)
+            metrics.record_reconnect(self.source.label)
+            if self.source.kind == "device":
+                current = int(self.source.open_value)
+                alt = 1 if current == 0 else 0
+                logger.warning(f"Cannot open device {current}, trying device {alt}")
+                self._cap = cv2.VideoCapture(alt)
             if not self._cap.isOpened():
-                logger.error("Cannot open any camera device")
+                logger.error(f"Cannot open camera source {self.source.label}")
                 return False
 
         self._cap.set(cv2.CAP_PROP_FRAME_WIDTH, settings.camera_width)
@@ -50,7 +59,7 @@ class CameraCapture:
         self._running = True
         self._thread = threading.Thread(target=self._capture_loop, daemon=True)
         self._thread.start()
-        logger.info(f"Camera capture started on /dev/video{self._device}")
+        logger.info(f"Camera capture started on {self.source.label}")
         return True
 
     def stop(self):
@@ -93,4 +102,5 @@ class CameraCapture:
             fail_count = 0  # Reset on success
             with self._lock:
                 self._frame = frame
+            metrics.record_frame(self.source.label)
             time.sleep(interval)

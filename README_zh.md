@@ -281,7 +281,7 @@ steps:
 
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
-| `SOP_CAMERA_DEVICE` | 0 | 摄像头设备号 |
+| `SOP_CAMERA_DEVICE` | 0 | 本地摄像头编号、RTSP/HTTP 视频流地址或视频文件路径 |
 | `SOP_CAMERA_DEVICES` | "" | 多摄像头设备号（逗号分隔，如 "0,1,2"） |
 | `SOP_CAMERA_FPS` | 15 | 采集帧率 |
 | `SOP_MODEL_PATH` | models/yolov8n.pt | YOLO 模型路径 |
@@ -293,6 +293,13 @@ steps:
 | `SOP_SECRET_KEY` | sop-monitor-secret-key... | JWT 签名密钥（生产环境请修改） |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token 有效期（分钟） |
 | `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | 默认管理员密码 |
+| `SOP_WEBHOOK_URL` | "" | 可选的事件 Webhook 地址 |
+| `SOP_WEBHOOK_SECRET` | "" | Webhook HMAC 签名密钥 |
+| `SOP_MQTT_BROKER` | "" | 可选的 MQTT Broker 地址 |
+| `SOP_MQTT_PORT` | 1883 | MQTT Broker 端口 |
+| `SOP_MQTT_TOPIC` | ai-sop/events | MQTT 事件主题 |
+| `SOP_MQTT_USERNAME` | "" | MQTT 用户名 |
+| `SOP_MQTT_PASSWORD` | "" | MQTT 密码 |
 
 ## 测试
 
@@ -301,7 +308,24 @@ cd /home/mac/sop-monitor
 python3 -m pytest tests/ -v
 ```
 
-125 个测试覆盖：SOP schema、状态机（含命中帧确认 + 严格顺序）、规则引擎、告警管理、检测器、SOP 管理、训练功能、LSTM 分类器、多摄像头、JWT 认证、全部 API 端点。
+172 个测试覆盖：SOP schema、状态机（含命中帧确认 + 严格顺序）、规则引擎、告警管理、检测器、SOP 管理、训练功能、LSTM 分类器、摄像头级隔离、运行指标、事件 Sink、JWT 认证、全部 API 端点。
+
+## 运行指标与基准测试
+
+`GET /health` 返回摄像头数量、平均推理吞吐、运行时长、各摄像头推理延迟、
+重连次数和 SOP 事件数量。
+
+对录制视频执行可复现基准测试：
+
+```bash
+python3 scripts/benchmark.py sample.mp4 \
+  --model models/yolo26n.pt \
+  --sample-fps 2 \
+  --max-frames 500 \
+  --output benchmark.json
+```
+
+输出 JSON 包含处理 FPS、实际耗时、检测总数和延迟 mean/p50/p95/max。
 
 ## 默认账户
 

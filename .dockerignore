@@ -1,0 +1,16 @@
+.git
+.github
+.pytest_cache
+__pycache__
+*.pyc
+*.db
+*.sqlite3
+.env
+frontend/node_modules
+frontend/dist
+static
+screenshots
+datasets
+trained_models
+docs/images
+tests

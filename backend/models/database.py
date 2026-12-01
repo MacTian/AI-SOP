@@ -38,7 +38,7 @@ def _run_migrations():
     logger = logging.getLogger(__name__)
 
     with engine.connect() as conn:
-        # Check if screenshot_path column exists in operation_records
+        # Check operation_records columns added after the initial schema.
         try:
             result = conn.execute(text("PRAGMA table_info(operation_records)"))
             columns = {row[1] for row in result}
@@ -46,6 +46,13 @@ def _run_migrations():
                 conn.execute(text("ALTER TABLE operation_records ADD COLUMN screenshot_path VARCHAR"))
                 conn.commit()
                 logger.info("Migration: added screenshot_path column to operation_records")
+            if "camera_id" not in columns:
+                conn.execute(text(
+                    "ALTER TABLE operation_records "
+                    "ADD COLUMN camera_id VARCHAR NOT NULL DEFAULT 'default'"
+                ))
+                conn.commit()
+                logger.info("Migration: added camera_id column to operation_records")
         except Exception as e:
             logger.debug(f"Migration check skipped: {e}")
 

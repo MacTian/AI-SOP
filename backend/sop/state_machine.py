@@ -22,9 +22,15 @@ class StepStatus(str, Enum):
 class SopInstance:
     """Runtime state for a single SOP execution instance."""
 
-    def __init__(self, definition: SopDefinition, strict_order: bool = False):
+    def __init__(
+        self,
+        definition: SopDefinition,
+        strict_order: bool = False,
+        camera_id: str = "default",
+    ):
         self.definition = definition
         self.strict_order = strict_order
+        self.camera_id = camera_id
         self.current_step_index: int = 0
         self.step_statuses: dict[str, StepStatus] = {
             step.step_id: StepStatus.PENDING for step in definition.steps
@@ -175,6 +181,7 @@ class SopInstance:
         return {
             "sop_id": self.definition.sop_id,
             "sop_name": self.definition.name,
+            "camera_id": self.camera_id,
             "current_step_index": self.current_step_index,
             "current_step_name": self.current_step.name if self.current_step else None,
             "step_statuses": {k: v.value for k, v in self.step_statuses.items()},
@@ -189,45 +196,74 @@ class StateMachineEngine:
     """Manages multiple SOP execution instances."""
 
     def __init__(self, strict_order: bool = False):
-        self._instances: dict[str, SopInstance] = {}
+        self._instances: dict[tuple[str, str], SopInstance] = {}
         self._strict_order = strict_order
 
-    def start_sop(self, definition: SopDefinition) -> SopInstance:
+    @staticmethod
+    def _key(camera_id: str, sop_id: str) -> tuple[str, str]:
+        return str(camera_id), sop_id
+
+    def start_sop(
+        self,
+        definition: SopDefinition,
+        camera_id: str = "default",
+    ) -> SopInstance:
         """Start a new SOP execution instance."""
-        instance = SopInstance(definition, strict_order=self._strict_order)
+        instance = SopInstance(
+            definition,
+            strict_order=self._strict_order,
+            camera_id=str(camera_id),
+        )
         # Auto-start first step
         if definition.steps:
             first_step_id = definition.steps[0].step_id
             instance.start_step(first_step_id)
             instance._consecutive_hits[first_step_id] = 1
-        self._instances[definition.sop_id] = instance
-        logger.info(f"Started SOP instance: {definition.sop_id}")
+        self._instances[self._key(camera_id, definition.sop_id)] = instance
+        logger.info(
+            f"Started SOP instance: {definition.sop_id} on camera {camera_id}"
+        )
         return instance
 
-    def stop_sop(self, sop_id: str):
-        """Stop and remove an SOP instance."""
-        self._instances.pop(sop_id, None)
-        logger.info(f"Stopped SOP instance: {sop_id}")
+    def stop_sop(self, sop_id: str, camera_id: str | None = None):
+        """Stop one camera's SOP instance, or all instances for the SOP."""
+        if camera_id is None:
+            keys = [key for key in self._instances if key[1] == sop_id]
+        else:
+            keys = [self._key(camera_id, sop_id)]
+        for key in keys:
+            self._instances.pop(key, None)
+        logger.info(f"Stopped SOP instance: {sop_id} camera={camera_id or '*'}")
 
-    def get_instance(self, sop_id: str) -> SopInstance | None:
-        return self._instances.get(sop_id)
+    def get_instance(
+        self,
+        sop_id: str,
+        camera_id: str = "default",
+    ) -> SopInstance | None:
+        return self._instances.get(self._key(camera_id, sop_id))
 
-    def get_all_states(self) -> list[dict]:
+    def get_all_states(self, camera_id: str | None = None) -> list[dict]:
         """Return state dicts for all active SOP instances."""
-        return [inst.get_state_dict() for inst in self._instances.values()]
+        instances = self._instances.values()
+        if camera_id is not None:
+            instances = (
+                inst for inst in instances
+                if inst.camera_id == str(camera_id)
+            )
+        return [inst.get_state_dict() for inst in instances]
 
     def process_event(self, event: SopEvent) -> bool:
         """Route an event to the appropriate SOP instance."""
-        instance = self._instances.get(event.sop_id)
+        instance = self.get_instance(event.sop_id, event.camera_id)
         if instance:
             return instance.process_event(event)
         return False
 
     def check_all_timeouts(self) -> dict[str, list[str]]:
-        """Check timeouts for all instances. Returns {sop_id: [timed_out_steps]}."""
+        """Check timeouts for all instances."""
         result = {}
-        for sop_id, instance in self._instances.items():
+        for (camera_id, sop_id), instance in self._instances.items():
             timed_out = instance.check_timeouts()
             if timed_out:
-                result[sop_id] = timed_out
+                result[f"{camera_id}:{sop_id}"] = timed_out
         return result

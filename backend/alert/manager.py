@@ -33,6 +33,7 @@ class Alert:
     step_id: str
     step_name: str
     message: str
+    camera_id: str = "default"
     details: dict = field(default_factory=dict)
     timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     acknowledged: bool = False
@@ -117,6 +118,7 @@ class AlertManager:
             step_id=event.step_id,
             step_name=event.step_name,
             message=self._format_message(event, level),
+            camera_id=event.camera_id,
             details=event.details,
             repeat_count=self._repeat_counts.get(key, 1),
         )
@@ -142,6 +144,7 @@ class AlertManager:
                 "sop_id": a.sop_id,
                 "step_id": a.step_id,
                 "step_name": a.step_name,
+                "camera_id": a.camera_id,
                 "message": a.message,
                 "timestamp": a.timestamp.isoformat(),
                 "acknowledged": a.acknowledged,

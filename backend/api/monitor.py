@@ -21,8 +21,8 @@ _inference_engine = None
 _rule_engine = None
 _sop_manager = None
 
-# Cache latest detection candidates
-_latest_candidates: list[dict] = []
+# Cache latest detection candidates per camera
+_latest_candidates: dict[str, list[dict]] = {}
 
 
 def set_state_machine(sm):
@@ -50,26 +50,29 @@ def set_sop_manager(sm):
     _sop_manager = sm
 
 
-def update_candidates(candidates: list[dict]):
+def update_candidates(candidates: list[dict], camera_id: str = "default"):
     """Called from the detection pipeline to update latest candidates."""
-    global _latest_candidates
-    _latest_candidates = candidates
+    camera_id = str(camera_id)
+    _latest_candidates[camera_id] = [
+        {**candidate, "camera_id": camera_id}
+        for candidate in candidates
+    ]
 
 
 @router.get("/status")
-async def get_status():
+async def get_status(camera_id: str | None = None):
     """Get current monitoring status of all active SOPs."""
     if _state_machine is None:
         return {"active_sops": [], "message": "Monitor not initialized"}
-    return {"active_sops": _state_machine.get_all_states()}
+    return {"active_sops": _state_machine.get_all_states(camera_id=camera_id)}
 
 
 @router.get("/sop/{sop_id}/state")
-async def get_sop_state(sop_id: str):
+async def get_sop_state(sop_id: str, camera_id: str = "default"):
     """Get state of a specific SOP instance."""
     if _state_machine is None:
         raise HTTPException(status_code=503, detail="Monitor not initialized")
-    instance = _state_machine.get_instance(sop_id)
+    instance = _state_machine.get_instance(sop_id, camera_id=camera_id)
     if instance is None:
         raise HTTPException(status_code=404, detail=f"No active instance for SOP '{sop_id}'")
     return instance.get_state_dict()
@@ -109,6 +112,7 @@ async def get_records(
         "records": [
             {
                 "id": r.id,
+                "camera_id": r.camera_id,
                 "sop_id": r.sop_id,
                 "step_id": r.step_id,
                 "step_name": r.step_name,
@@ -136,10 +140,11 @@ async def export_records(
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["ID", "SOP ID", "Step ID", "Step Name", "Status", "Confidence", "Details", "Timestamp"])
+    writer.writerow(["ID", "Camera ID", "SOP ID", "Step ID", "Step Name", "Status", "Confidence", "Details", "Timestamp"])
     for r in records:
         writer.writerow([
             r.id,
+            r.camera_id,
             r.sop_id,
             r.step_id,
             r.step_name,
@@ -159,10 +164,19 @@ async def export_records(
 
 
 @router.get("/detection/candidates")
-async def get_detection_candidates():
+async def get_detection_candidates(camera_id: str | None = None):
     """Get top-3 candidate steps based on latest detection.
 
     Returns the best-matching SOP steps ranked by confidence,
     useful for showing what the system "thinks" is happening.
     """
-    return {"candidates": _latest_candidates[:3]}
+    if camera_id is not None:
+        return {"candidates": _latest_candidates.get(str(camera_id), [])[:3]}
+
+    candidates = [
+        candidate
+        for camera_candidates in _latest_candidates.values()
+        for candidate in camera_candidates
+    ]
+    candidates.sort(key=lambda item: item.get("score", 0.0), reverse=True)
+    return {"candidates": candidates[:3]}

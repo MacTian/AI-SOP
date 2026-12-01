@@ -30,6 +30,7 @@ class LstmTrainer:
         learning_rate: float = 1e-3,
         epochs: int = 30,
         batch_size: int = 32,
+        device: str = "cpu",
     ):
         self.num_classes = num_classes
         self.input_size = input_size
@@ -38,6 +39,7 @@ class LstmTrainer:
         self.lr = learning_rate
         self.epochs = epochs
         self.batch_size = batch_size
+        self.device = device
 
         self.model: StepLSTM | None = None
         self.training_history: list[dict] = []
@@ -75,7 +77,13 @@ class LstmTrainer:
             loader = DataLoader(dataset, batch_size=self.batch_size, shuffle=True)
 
             # Create model
-            device = "cuda" if torch.cuda.is_available() else "cpu"
+            if self.device == "auto":
+                device = "cuda" if torch.cuda.is_available() else "cpu"
+            elif self.device == "cuda" and not torch.cuda.is_available():
+                logger.warning("CUDA requested but unavailable, using CPU")
+                device = "cpu"
+            else:
+                device = self.device
             self.model = StepLSTM(
                 input_size=self.input_size,
                 hidden_size=self.hidden_size,

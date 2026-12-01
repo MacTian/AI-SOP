@@ -3,6 +3,15 @@
     <div class="p-4 border-b flex items-center justify-between">
       <h3 class="font-medium">Camera Feed</h3>
       <div class="flex items-center space-x-2">
+        <select
+          v-if="cameras.length > 0"
+          v-model="selectedCamera"
+          class="text-xs border rounded px-2 py-1 bg-white"
+        >
+          <option v-for="camera in cameras" :key="camera.id" :value="camera.id">
+            {{ camera.label }}
+          </option>
+        </select>
         <span class="text-xs text-gray-500">{{ fps }} fps</span>
         <button
           @click="toggleStream"
@@ -35,16 +44,42 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import http from '../api/http'
+import { useAuthStore } from '../stores/auth'
 
-const streamUrl = '/video/stream'
+const auth = useAuthStore()
+const cameras = ref([])
+const selectedCamera = ref('')
 const streaming = ref(true)
 const connectionError = ref(false)
 const fps = ref(0)
 const videoEl = ref(null)
 
+const streamUrl = computed(() => {
+  const tokenQuery = auth.token
+    ? `?token=${encodeURIComponent(auth.token)}`
+    : ''
+  if (selectedCamera.value) {
+    return `/video/stream/${encodeURIComponent(selectedCamera.value)}${tokenQuery}`
+  }
+  return `/video/stream${tokenQuery}`
+})
+
 let frameCount = 0
 let lastTime = Date.now()
+
+async function loadCameras() {
+  try {
+    const { data } = await http.get('/video/cameras')
+    cameras.value = data.mode === 'multi' ? (data.cameras || []) : []
+    if (cameras.value.length > 0 && !selectedCamera.value) {
+      selectedCamera.value = cameras.value[0].id
+    }
+  } catch {
+    cameras.value = []
+  }
+}
 
 function toggleStream() {
   streaming.value = !streaming.value
@@ -65,4 +100,11 @@ function onFrame() {
     lastTime = now
   }
 }
+
+watch(selectedCamera, () => {
+  frameCount = 0
+  fps.value = 0
+})
+
+onMounted(loadCameras)
 </script>

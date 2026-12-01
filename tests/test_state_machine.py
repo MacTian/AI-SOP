@@ -272,3 +272,63 @@ def test_non_strict_order_allows_non_current_step():
     changed = inst.process_event(event_s2)
     assert changed is True
     assert inst.step_statuses["s2"] == StepStatus.ACTIVE
+
+
+# --- Camera isolation tests ---
+
+def test_sop_event_to_dict_includes_camera_id():
+    event = SopEvent(
+        sop_id="test",
+        step_id="s1",
+        step_name="Step 1",
+        status="detected",
+        camera_id="camera-0",
+    )
+
+    assert event.to_dict()["camera_id"] == "camera-0"
+
+
+def test_state_machine_isolates_same_sop_per_camera():
+    engine = StateMachineEngine()
+    sop = make_test_sop()
+    engine.start_sop(sop, camera_id="camera-0")
+    engine.start_sop(sop, camera_id="camera-1")
+
+    event = SopEvent(
+        sop_id="test",
+        step_id="s1",
+        step_name="Step 1",
+        status="detected",
+        camera_id="camera-0",
+    )
+    engine.process_event(event)
+    engine.process_event(event)
+
+    camera_0 = engine.get_instance("test", camera_id="camera-0")
+    camera_1 = engine.get_instance("test", camera_id="camera-1")
+
+    assert camera_0.step_statuses["s1"] == StepStatus.COMPLETED
+    assert camera_1.step_statuses["s1"] == StepStatus.ACTIVE
+
+
+def test_state_machine_filters_states_by_camera():
+    engine = StateMachineEngine()
+    sop = make_test_sop()
+    engine.start_sop(sop, camera_id="camera-0")
+    engine.start_sop(sop, camera_id="camera-1")
+
+    states = engine.get_all_states(camera_id="camera-0")
+
+    assert len(states) == 1
+    assert states[0]["camera_id"] == "camera-0"
+
+
+def test_state_machine_stop_sop_without_camera_stops_all_instances():
+    engine = StateMachineEngine()
+    sop = make_test_sop()
+    engine.start_sop(sop, camera_id="camera-0")
+    engine.start_sop(sop, camera_id="camera-1")
+
+    engine.stop_sop("test")
+
+    assert engine.get_all_states() == []
