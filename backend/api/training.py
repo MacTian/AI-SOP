@@ -88,12 +88,7 @@ async def stop_training():
     frames = _session.get_frames()
     if not frames:
         _session.reset()
-        return {
-            "status": "empty",
-            "steps_found": 0,
-            "frame_count": 0,
-            "duration": 0,
-        }
+        raise HTTPException(status_code=400, detail="No frames recorded")
 
     _analyzed_steps = _analyzer.analyze(frames)
 
@@ -120,7 +115,10 @@ async def get_status():
 async def get_result():
     """Get analysis result (identified steps)."""
     if not _analyzed_steps:
-        return {"steps": [], "total_steps": 0}
+        raise HTTPException(
+            status_code=404,
+            detail="No analysis result available. Run training first.",
+        )
 
     # Return steps without internal fields
     clean_steps = []

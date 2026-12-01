@@ -1,6 +1,7 @@
 """SOP state machine engine: tracks progress through SOP steps."""
 
 import logging
+import threading
 import time
 from enum import Enum
 
@@ -91,6 +92,14 @@ class SopInstance:
         # No more pending steps
         self.completed_at = time.time()
         logger.info(f"SOP {self.definition.sop_id} fully completed")
+
+    def advance(self):
+        """Public wrapper: move on to the next pending step.
+
+        Used after a step reached a terminal failure state (timeout/error), so a
+        single missed step does not deadlock the whole SOP.
+        """
+        self._advance()
 
     def check_timeouts(self) -> list[str]:
         """Check for timed-out steps. Returns list of timed-out step IDs."""
@@ -198,6 +207,7 @@ class StateMachineEngine:
     def __init__(self, strict_order: bool = False):
         self._instances: dict[tuple[str, str], SopInstance] = {}
         self._strict_order = strict_order
+        self._lock = threading.RLock()
 
     @staticmethod
     def _key(camera_id: str, sop_id: str) -> tuple[str, str]:
@@ -209,61 +219,79 @@ class StateMachineEngine:
         camera_id: str = "default",
     ) -> SopInstance:
         """Start a new SOP execution instance."""
-        instance = SopInstance(
-            definition,
-            strict_order=self._strict_order,
-            camera_id=str(camera_id),
-        )
-        # Auto-start first step
-        if definition.steps:
-            first_step_id = definition.steps[0].step_id
-            instance.start_step(first_step_id)
-            instance._consecutive_hits[first_step_id] = 1
-        self._instances[self._key(camera_id, definition.sop_id)] = instance
-        logger.info(
-            f"Started SOP instance: {definition.sop_id} on camera {camera_id}"
-        )
-        return instance
+        with self._lock:
+            instance = SopInstance(
+                definition,
+                strict_order=self._strict_order,
+                camera_id=str(camera_id),
+            )
+            # Auto-start first step
+            if definition.steps:
+                first_step_id = definition.steps[0].step_id
+                instance.start_step(first_step_id)
+                instance._consecutive_hits[first_step_id] = 1
+            self._instances[self._key(camera_id, definition.sop_id)] = instance
+            logger.info(
+                f"Started SOP instance: {definition.sop_id} on camera {camera_id}"
+            )
+            return instance
 
     def stop_sop(self, sop_id: str, camera_id: str | None = None):
         """Stop one camera's SOP instance, or all instances for the SOP."""
-        if camera_id is None:
-            keys = [key for key in self._instances if key[1] == sop_id]
-        else:
-            keys = [self._key(camera_id, sop_id)]
-        for key in keys:
-            self._instances.pop(key, None)
-        logger.info(f"Stopped SOP instance: {sop_id} camera={camera_id or '*'}")
+        with self._lock:
+            if camera_id is None:
+                keys = [key for key in self._instances if key[1] == sop_id]
+            else:
+                keys = [self._key(camera_id, sop_id)]
+            for key in keys:
+                self._instances.pop(key, None)
+            logger.info(
+                f"Stopped SOP instance: {sop_id} camera={camera_id or '*'}"
+            )
 
     def get_instance(
         self,
         sop_id: str,
         camera_id: str = "default",
     ) -> SopInstance | None:
-        return self._instances.get(self._key(camera_id, sop_id))
+        with self._lock:
+            return self._instances.get(self._key(camera_id, sop_id))
 
     def get_all_states(self, camera_id: str | None = None) -> list[dict]:
         """Return state dicts for all active SOP instances."""
-        instances = self._instances.values()
-        if camera_id is not None:
-            instances = (
-                inst for inst in instances
-                if inst.camera_id == str(camera_id)
-            )
-        return [inst.get_state_dict() for inst in instances]
+        with self._lock:
+            instances = list(self._instances.values())
+            if camera_id is not None:
+                instances = [
+                    inst for inst in instances
+                    if inst.camera_id == str(camera_id)
+                ]
+            return [inst.get_state_dict() for inst in instances]
 
     def process_event(self, event: SopEvent) -> bool:
         """Route an event to the appropriate SOP instance."""
-        instance = self.get_instance(event.sop_id, event.camera_id)
-        if instance:
-            return instance.process_event(event)
-        return False
+        with self._lock:
+            instance = self._instances.get(
+                self._key(event.camera_id, event.sop_id)
+            )
+            if instance:
+                return instance.process_event(event)
+            return False
 
     def check_all_timeouts(self) -> dict[str, list[str]]:
         """Check timeouts for all instances."""
-        result = {}
-        for (camera_id, sop_id), instance in self._instances.items():
-            timed_out = instance.check_timeouts()
-            if timed_out:
-                result[f"{camera_id}:{sop_id}"] = timed_out
+        result: dict[str, list[str]] = {}
+        with self._lock:
+            for (camera_id, sop_id), instance in self._instances.items():
+                timed_out = instance.check_timeouts()
+                if timed_out:
+                    key = (
+                        sop_id
+                        if camera_id == "default"
+                        else f"{camera_id}:{sop_id}"
+                    )
+                    result[key] = timed_out
+                    # Timeout is terminal; advance under the same lock so a
+                    # concurrent detection cannot complete the step afterward.
+                    instance.advance()
         return result
