@@ -31,6 +31,41 @@ def test_health(client):
     assert "inference_fps" in data
     assert "metrics" in data
     assert "integrations" in data
+    assert "queue_depth" in data["integrations"]
+    assert "sinks" in data["integrations"]
+
+
+def test_event_dispatcher_stops_on_shutdown(monkeypatch):
+    from fastapi.testclient import TestClient
+    import backend.main as main_mod
+
+    calls = {}
+
+    class FakeDispatcher:
+        def status(self):
+            return {
+                "sink_names": [],
+                "queue_depth": 0,
+                "sinks": [],
+            }
+
+        def emit(self, _event_type, _payload):
+            return True
+
+        def stop(self, flush_timeout=5.0):
+            calls["flush_timeout"] = flush_timeout
+            return True
+
+    monkeypatch.setattr(
+        main_mod,
+        "build_event_dispatcher",
+        lambda _settings: FakeDispatcher(),
+    )
+
+    with TestClient(main_mod.app):
+        pass
+
+    assert calls["flush_timeout"] == main_mod.settings.event_shutdown_flush_seconds
 
 
 def test_spa_static_path_rejects_parent_traversal(tmp_path):

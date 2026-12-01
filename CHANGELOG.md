@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Webhook and MQTT delivery now uses independent bounded queues, background
+  workers, exponential retries, dead-letter accounting, and graceful shutdown
+  flushing.
+- Runtime health reports per-sink queue depth, delivery, failure, dropped, and
+  dead-letter metrics.
+
 ## 0.2.0
 
 Field-ready P0 release.

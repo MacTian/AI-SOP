@@ -6,46 +6,191 @@ import hashlib
 import hmac
 import json
 import logging
+import queue
 import threading
+import time
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 
 logger = logging.getLogger(__name__)
 
 
-class EventDispatcher:
-    """Fan out events while isolating failures from the monitor loop."""
+class _SinkWorker:
+    """One bounded queue and delivery thread for a single sink."""
 
-    def __init__(self, sinks: list):
-        self._sinks = sinks
-        self._lock = threading.Lock()
-        self._delivery_count = 0
-        self._failure_count = 0
+    def __init__(
+        self,
+        sink,
+        queue_size: int,
+        max_attempts: int,
+        retry_base_seconds: float,
+        retry_max_seconds: float,
+    ):
+        self.sink = sink
+        self.name = getattr(sink, "name", sink.__class__.__name__)
+        self._queue: queue.Queue = queue.Queue(maxsize=max(queue_size, 1))
+        self._max_attempts = max(max_attempts, 1)
+        self._retry_base_seconds = max(retry_base_seconds, 0.0)
+        self._retry_max_seconds = max(retry_max_seconds, 0.0)
+        self._lock = threading.RLock()
+        self._condition = threading.Condition(self._lock)
+        self._stop_event = threading.Event()
+        self._stopped = False
+        self._active = 0
+        self._delivered = 0
+        self._failed_attempts = 0
+        self._dead_lettered = 0
+        self._dropped = 0
         self._last_error: str | None = None
+        self._thread = threading.Thread(
+            target=self._run,
+            name=f"event-sink-{self.name}",
+            daemon=True,
+        )
+        self._thread.start()
 
-    def emit(self, event_type: str, payload: dict) -> None:
-        for sink in self._sinks:
+    def enqueue(self, event_type: str, payload: dict) -> bool:
+        with self._lock:
+            if self._stopped:
+                self._dropped += 1
+                return False
             try:
-                sink.emit(event_type, payload)
-                with self._lock:
-                    self._delivery_count += 1
-            except Exception as exc:
-                with self._lock:
-                    self._failure_count += 1
-                    self._last_error = f"{getattr(sink, 'name', 'sink')}: {exc}"
-                logger.warning(f"Event sink failed: {self._last_error}")
+                self._queue.put_nowait((event_type, payload))
+                return True
+            except queue.Full:
+                self._dropped += 1
+                return False
+
+    def _run(self):
+        while True:
+            task = None
+            with self._condition:
+                while self._queue.empty() and not self._stopped:
+                    self._condition.wait(timeout=0.1)
+                if self._stopped and self._queue.empty():
+                    return
+                if not self._queue.empty():
+                    task = self._queue.get_nowait()
+                    self._active += 1
+
+            if task is None:
+                continue
+
+            event_type, payload = task
+            delivered = False
+            for attempt in range(self._max_attempts):
+                try:
+                    self.sink.emit(event_type, payload)
+                    delivered = True
+                    break
+                except Exception as exc:
+                    with self._lock:
+                        self._failed_attempts += 1
+                        self._last_error = f"{self.name}: {exc}"
+                    if attempt + 1 < self._max_attempts:
+                        delay = min(
+                            self._retry_base_seconds * (2 ** attempt),
+                            self._retry_max_seconds,
+                        )
+                        if delay > 0:
+                            self._stop_event.wait(delay)
+
+            with self._condition:
+                if delivered:
+                    self._delivered += 1
+                else:
+                    self._dead_lettered += 1
+                    logger.warning(f"Event sink dead-lettered: {self._last_error}")
+                self._active -= 1
+                self._condition.notify_all()
+
+    def flush(self, timeout: float) -> bool:
+        deadline = time.monotonic() + max(timeout, 0)
+        with self._condition:
+            while self._queue.empty() and self._active == 0:
+                return True
+            while time.monotonic() < deadline:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                self._condition.wait(timeout=min(remaining, 0.1))
+                if self._queue.empty() and self._active == 0:
+                    return True
+        return False
+
+    def stop(self, flush_timeout: float) -> bool:
+        flushed = self.flush(flush_timeout)
+        with self._condition:
+            self._stopped = True
+            self._stop_event.set()
+            self._condition.notify_all()
+        self._thread.join(timeout=1.0)
+        return flushed
 
     def status(self) -> dict:
         with self._lock:
             return {
-                "sink_names": [
-                    getattr(sink, "name", sink.__class__.__name__)
-                    for sink in self._sinks
-                ],
-                "delivery_count": self._delivery_count,
-                "failure_count": self._failure_count,
+                "name": self.name,
+                "queue_depth": self._queue.qsize(),
+                "queue_capacity": self._queue.maxsize,
+                "active": self._active,
+                "delivered": self._delivered,
+                "failed_attempts": self._failed_attempts,
+                "dead_lettered": self._dead_lettered,
+                "dropped": self._dropped,
                 "last_error": self._last_error,
+                "running": self._thread.is_alive() and not self._stopped,
             }
+
+
+class EventDispatcher:
+    """Non-blocking fan-out with one isolated queue per sink."""
+
+    def __init__(
+        self,
+        sinks: list,
+        queue_size: int = 1000,
+        max_attempts: int = 3,
+        retry_base_seconds: float = 1.0,
+        retry_max_seconds: float = 30.0,
+    ):
+        self._workers = [
+            _SinkWorker(
+                sink,
+                queue_size=queue_size,
+                max_attempts=max_attempts,
+                retry_base_seconds=retry_base_seconds,
+                retry_max_seconds=retry_max_seconds,
+            )
+            for sink in sinks
+        ]
+
+    def emit(self, event_type: str, payload: dict) -> bool:
+        if not self._workers:
+            return True
+        results = [
+            worker.enqueue(event_type, payload)
+            for worker in self._workers
+        ]
+        return all(results)
+
+    def flush(self, timeout: float = 5.0) -> bool:
+        return all(worker.flush(timeout) for worker in self._workers)
+
+    def stop(self, flush_timeout: float = 5.0) -> bool:
+        return all(worker.stop(flush_timeout) for worker in self._workers)
+
+    def status(self) -> dict:
+        sinks = [worker.status() for worker in self._workers]
+        return {
+            "sink_names": [sink["name"] for sink in sinks],
+            "delivery_count": sum(sink["delivered"] for sink in sinks),
+            "failure_count": sum(sink["dead_lettered"] for sink in sinks),
+            "failed_attempts": sum(sink["failed_attempts"] for sink in sinks),
+            "dropped": sum(sink["dropped"] for sink in sinks),
+            "queue_depth": sum(sink["queue_depth"] for sink in sinks),
+            "sinks": sinks,
+        }
 
 
 class WebhookSink:
@@ -161,4 +306,18 @@ def build_event_dispatcher(config) -> EventDispatcher:
                 password=config.mqtt_password or None,
             )
         )
-    return EventDispatcher(sinks)
+    return EventDispatcher(
+        sinks,
+        queue_size=getattr(config, "event_queue_size", 1000),
+        max_attempts=getattr(config, "event_max_attempts", 3),
+        retry_base_seconds=getattr(
+            config,
+            "event_retry_base_seconds",
+            1.0,
+        ),
+        retry_max_seconds=getattr(
+            config,
+            "event_retry_max_seconds",
+            30.0,
+        ),
+    )

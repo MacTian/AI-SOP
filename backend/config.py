@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     mqtt_topic: str = "ai-sop/events"
     mqtt_username: str = ""
     mqtt_password: str = ""
+    event_queue_size: int = 1000
+    event_max_attempts: int = 3
+    event_retry_base_seconds: float = 1.0
+    event_retry_max_seconds: float = 30.0
+    event_shutdown_flush_seconds: float = 5.0
 
     class Config:
         env_file = ".env"
