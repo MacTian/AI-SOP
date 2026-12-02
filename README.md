@@ -114,13 +114,64 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 
 ## System Requirements
 
-| Component | Requirement |
-|-----------|------------|
-| Python | 3.10+ |
-| Node.js | 20 LTS recommended (18+ minimum) |
+> This project is a pilot/reference implementation. The production section
+> below is a deployment target baseline, not a claim of industrial
+> certification or safety approval.
+
+### Development and Demo
+
+| Component | Current baseline |
+|-----------|------------------|
+| Python | 3.10+ supported by the current test suite; 3.12 recommended for new development |
+| Node.js | 20+ currently verified; 22 LTS recommended for new builds |
+| Operating System | Windows 11 + WSL2, Ubuntu 22.04+, or the Docker development workflow |
 | Camera | USB device, RTSP/HTTP stream, video file, or mock mode |
-| Operating System | Windows 10/11 + WSL2 or Ubuntu 22.04 |
-| GPU | Optional (automatically uses GPU inference if CUDA available) |
+| GPU | Optional for development; production hardware must be benchmarked |
+
+### Production Deployment Baseline
+
+These are target requirements for a validated pilot. They do not mean the
+current repository is already certified for 24/7 regulated production.
+
+- **Operating system**: Ubuntu 24.04 LTS, Windows 11 IoT Enterprise LTSC, or an
+  equivalent supported industrial OS. Avoid Windows 10 and WSL2 as a
+  production runtime.
+- **Runtime packaging**: run a digest-pinned container or signed application
+  package. Do not install Node.js on the production host.
+- **Runtime images**: the current Dockerfile still uses Python 3.10 and Node.js
+  20 build images. Upgrade to supported runtimes and revalidate before a
+  production release.
+- **Compute**: fanless or industrial PC, UPS-backed power, sufficient SSD for
+  screenshots and logs, thermal validation, and 24/7 burn-in testing. CPU, GPU,
+  NPU, memory, and concurrent camera limits must be measured per deployment.
+- **Cameras**: GigE Vision, USB3 Vision, RTSP, or vendor SDK. Prefer PoE and
+  hardware trigger support when synchronization matters. RTSP-only monitoring
+  may not meet high-cycle-time action verification.
+- **Network**: dedicated VLAN, NTP, firewall rules, offline model/package
+  installation, and recovery after network loss.
+- **Storage**: PostgreSQL for multi-user or multi-line deployments. SQLite is
+  acceptable only for single-node pilots with WAL, backup, retention, and
+  disk-full handling.
+- **Integration**: OPC UA, Modbus TCP, PLC, MES, and MQTT gateways must be
+  validated for the specific plant. MQTT/Webhook support alone is not a PLC
+  safety interface.
+- **Security**: TLS, unique admin credentials, external secret management,
+  least-privilege roles, audit retention, and signed updates.
+- **Acceptance**: define camera resolution/FPS, end-to-end P95 latency,
+  concurrent camera count, step accuracy, missed-step rate, false-alarm rate,
+  and 24/7 stability targets before acceptance.
+
+### Deployment Tiers
+
+| Tier | Typical use | Current project status |
+|------|-------------|------------------------|
+| Development/demo | Single machine, offline video, prototype | Supported |
+| Edge pilot | 1 workstation, 1-4 cameras, local network | Partially supported; harden OS, storage, UPS, and acceptance metrics |
+| Production line | Multiple workstations, PLC/MES integration, audit | Not yet complete; PostgreSQL, RBAC, OPC UA/Modbus, and validation remain |
+| Multi-site | Central management, HA, remote operations | Not yet supported |
+
+This project must not be used as a safety interlock or as the sole basis for
+regulatory/quality decisions without independent validation and human review.
 
 ## Quick Start
 
@@ -131,7 +182,7 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 pip install -r requirements.txt
 
 # Node.js dependencies
-source ~/.nvm/nvm.sh && nvm use 20
+source ~/.nvm/nvm.sh && nvm use 22
 cd frontend && npm ci
 ```
 
