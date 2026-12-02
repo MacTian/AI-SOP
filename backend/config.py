@@ -30,6 +30,9 @@ class Settings(BaseSettings):
 
     # SOP definitions directory
     sop_dir: str = str(Path(__file__).parent.parent / "sop_definitions")
+    bindings_path: str = str(
+        Path(__file__).parent.parent / "sop_bindings.yaml"
+    )
 
     # Database
     database_url: str = "sqlite:///./sop_monitor.db"

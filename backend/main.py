@@ -20,6 +20,7 @@ from backend.extractor.rule_engine import RuleEngine
 from backend.extractor.event import SopEvent
 from backend.sop.state_machine import StateMachineEngine
 from backend.sop.sop_manager import SopManager
+from backend.sop.bindings import BindingManager
 from backend.alert.manager import AlertManager
 from backend.training.session import TrainingSession
 from backend.training.analyzer import StepAnalyzer
@@ -46,6 +47,8 @@ from backend.api import video_analysis as video_analysis_api
 from backend.api.auth import router as auth_router
 from backend.api.labeling import router as labeling_router
 from backend.api.yolo_training import router as yolo_training_router
+from backend.api.bindings import router as bindings_router
+from backend.api import bindings as bindings_api
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -111,13 +114,29 @@ def _save_record(event, screenshot_path=None):
         db.close()
 
 
-def sync_sop_instances(state_machine, sops, camera_ids) -> None:
-    """Ensure every active camera has an instance for every loaded SOP."""
-    desired = {
-        (str(camera_id), sop_id)
-        for camera_id in camera_ids
-        for sop_id in sops
-    }
+def sync_sop_instances(
+    state_machine,
+    sops,
+    camera_ids,
+    bindings=None,
+) -> None:
+    """Ensure active cameras have only their explicitly bound SOP instances."""
+    active_cameras = {str(camera_id) for camera_id in camera_ids}
+    if bindings is None:
+        desired = {
+            (camera_id, sop_id)
+            for camera_id in active_cameras
+            for sop_id in sops
+        }
+    else:
+        desired = {
+            (str(binding.camera_id), binding.sop_id)
+            for binding in bindings
+            if (
+                str(binding.camera_id) in active_cameras
+                and binding.sop_id in sops
+            )
+        }
     existing = {
         (state["camera_id"], state["sop_id"])
         for state in state_machine.get_all_states()
@@ -240,6 +259,7 @@ async def lifespan(app: FastAPI):
     rule_engine = RuleEngine()
     event_dispatcher = build_event_dispatcher(settings)
     sop_manager = SopManager()
+    binding_manager = BindingManager(settings.bindings_path)
     training_session = TrainingSession()
     step_analyzer = StepAnalyzer()
     lstm_trainer = LstmTrainer()
@@ -268,6 +288,7 @@ async def lifespan(app: FastAPI):
     training_api.set_analyzer(step_analyzer)
     training_api.set_sop_manager(sop_manager)
     training_api.set_lstm_trainer(lstm_trainer)
+    bindings_api.set_manager(binding_manager)
 
     # Wire up video analysis API
     video_analysis_api.set_detector(detector)
@@ -298,18 +319,29 @@ async def lifespan(app: FastAPI):
 
     _reload_sop_cache()
 
+    def _active_camera_ids():
+        if multi_camera:
+            return multi_camera.get_active_cameras()
+        if camera and camera.is_running:
+            return ["default"]
+        return []
+
+    def _resync_bound_instances():
+        sync_sop_instances(
+            state_machine,
+            _sop_cache,
+            _active_camera_ids(),
+            bindings=binding_manager.list_bindings(),
+        )
+
+    bindings_api.set_on_change_callback(_resync_bound_instances)
+
     # Wire up SOP change callback: reload rules + cache when SOPs are created/deleted
     from backend.api.sop import set_on_change_callback
     def _on_sop_change():
         _load_sop_rules(sop_manager, rule_engine)
         _reload_sop_cache()
-        if multi_camera:
-            camera_ids = multi_camera.get_active_cameras()
-        elif camera and camera.is_running:
-            camera_ids = ["default"]
-        else:
-            camera_ids = []
-        sync_sop_instances(state_machine, _sop_cache, camera_ids)
+        _resync_bound_instances()
         logger.info("Reloaded SOP rules and cache after change")
     set_on_change_callback(_on_sop_change)
 
@@ -485,7 +517,12 @@ async def lifespan(app: FastAPI):
             logger.warning("Camera not available - running in API-only mode")
             active_camera_ids = []
 
-    sync_sop_instances(state_machine, _sop_cache, active_camera_ids)
+    sync_sop_instances(
+        state_machine,
+        _sop_cache,
+        active_camera_ids,
+        bindings=binding_manager.list_bindings(),
+    )
 
     # Start heartbeat + timeout supervision background tasks
     global _heartbeat_task, _timeout_task
@@ -544,6 +581,7 @@ app.include_router(stats_router)
 app.include_router(training_router)
 app.include_router(labeling_router)
 app.include_router(yolo_training_router)
+app.include_router(bindings_router)
 
 
 # Static frontend directory, populated by `npm run build`.
