@@ -200,7 +200,8 @@ sop-monitor/
 │   ├── sop/
 │   │   ├── schema.py               # SOP Pydantic models (with confirm_frames)
 │   │   ├── state_machine.py        # SOP state machine (hit-frame confirmation)
-│   │   └── sop_manager.py          # SOP YAML file CRUD
+│   │   ├── sop_manager.py          # SOP YAML file CRUD
+│   │   └── bindings.py             # Persistent camera/SOP bindings
 │   ├── alert/
 │   │   └── manager.py              # Alert management (deduplication, escalation, rules)
 │   ├── observability/
@@ -208,7 +209,8 @@ sop-monitor/
 │   ├── evaluation/
 │   │   └── benchmark.py            # Reproducible video benchmark
 │   ├── integrations/
-│   │   └── events.py               # Signed webhook + MQTT event sinks
+│   │   ├── events.py               # Async signed webhook + MQTT sinks
+│   │   └── dead_letter.py          # Durable failed-event JSONL store
 │   ├── training/
 │   │   ├── session.py              # Training recording session
 │   │   └── analyzer.py             # Step auto-recognition algorithm
@@ -440,8 +442,9 @@ python3 -m pytest -q
 The backend test suite covers SOP schema, state machine (hit-frame
 confirmation, strict order, timeout transitions), rule engine, concurrency-safe
 alert management, detector, SOP management, training, LSTM classification,
-per-camera isolation, runtime metrics, event sinks, JWT auth, WebSocket
-transport, security regressions, and API endpoints.
+camera/SOP bindings, RTSP reconnect, live temporal inference, per-camera
+isolation, runtime metrics, async event sinks, dead-letter replay, JWT auth,
+WebSocket transport, security regressions, and API endpoints.
 
 ## Runtime Metrics and Benchmark
 

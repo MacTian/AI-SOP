@@ -200,7 +200,8 @@ sop-monitor/
 │   ├── sop/
 │   │   ├── schema.py               # SOP Pydantic 模型（含 confirm_frames）
 │   │   ├── state_machine.py        # SOP 状态机（命中帧确认 + 严格顺序）
-│   │   └── sop_manager.py          # SOP YAML 文件 CRUD
+│   │   ├── sop_manager.py          # SOP YAML 文件 CRUD
+│   │   └── bindings.py             # 持久化摄像头/SOP 绑定
 │   ├── alert/
 │   │   └── manager.py              # 告警管理（去重、升级、规则配置）
 │   ├── observability/
@@ -208,7 +209,8 @@ sop-monitor/
 │   ├── evaluation/
 │   │   └── benchmark.py            # 可复现视频基准测试
 │   ├── integrations/
-│   │   └── events.py               # 签名 Webhook + MQTT 事件 Sink
+│   │   ├── events.py               # 异步签名 Webhook + MQTT Sink
+│   │   └── dead_letter.py          # 持久化失败事件 JSONL 存储
 │   ├── training/
 │   │   ├── session.py              # 训练录像会话
 │   │   └── analyzer.py             # 步骤自动识别算法
@@ -438,8 +440,8 @@ python3 -m pytest -q
 
 后端测试覆盖 SOP schema、状态机（含命中帧确认、严格顺序、超时流转）、
 并发安全告警管理、规则引擎、检测器、SOP 管理、训练功能、LSTM 分类器、
-摄像头级隔离、运行指标、事件 Sink、JWT 认证、WebSocket 传输、安全回归和
-全部 API 端点。
+摄像头/SOP 绑定、RTSP 重连、实时时序推理、摄像头级隔离、运行指标、
+异步事件 Sink、死信重放、JWT 认证、WebSocket 传输、安全回归和全部 API 端点。
 
 ## 运行指标与基准测试
 
