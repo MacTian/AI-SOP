@@ -59,7 +59,7 @@ def test_event_dispatcher_stops_on_shutdown(monkeypatch):
     monkeypatch.setattr(
         main_mod,
         "build_event_dispatcher",
-        lambda _settings: FakeDispatcher(),
+        lambda _settings, **_kwargs: FakeDispatcher(),
     )
 
     with TestClient(main_mod.app):

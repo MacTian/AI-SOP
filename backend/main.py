@@ -35,6 +35,7 @@ from backend.models.database import init_db, SessionLocal
 from backend.models.record import OperationRecord
 from backend.observability.metrics import metrics
 from backend.integrations.events import EventDispatcher, build_event_dispatcher
+from backend.integrations.dead_letter import DeadLetterStore
 
 # Import routers
 from backend.api.ws import router as ws_router, heartbeat_loop, broadcast_event
@@ -53,6 +54,8 @@ from backend.api.labeling import router as labeling_router
 from backend.api.yolo_training import router as yolo_training_router
 from backend.api.bindings import router as bindings_router
 from backend.api import bindings as bindings_api
+from backend.api.integrations import router as integrations_router
+from backend.api import integrations as integrations_api
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -65,6 +68,7 @@ state_machine: StateMachineEngine | None = None
 alert_manager: AlertManager | None = None
 rule_engine: RuleEngine | None = None
 event_dispatcher: EventDispatcher = EventDispatcher([])
+dead_letter_store: DeadLetterStore | None = None
 
 # Event loop captured during startup, used to broadcast from worker threads
 _loop: asyncio.AbstractEventLoop | None = None
@@ -244,7 +248,7 @@ async def timeout_loop(interval: float):
 async def lifespan(app: FastAPI):
     """Startup and shutdown lifecycle."""
     global camera, inference_engine, multi_camera, state_machine
-    global alert_manager, rule_engine, event_dispatcher
+    global alert_manager, rule_engine, event_dispatcher, dead_letter_store
     global _loop, _heartbeat_task, _timeout_task
 
     logger.info("Starting AI SOP Monitor...")
@@ -262,7 +266,12 @@ async def lifespan(app: FastAPI):
     state_machine = StateMachineEngine(strict_order=settings.strict_order)
     alert_manager = AlertManager()
     rule_engine = RuleEngine()
-    event_dispatcher = build_event_dispatcher(settings)
+    dead_letter_store = DeadLetterStore(settings.dead_letter_path)
+    event_dispatcher = build_event_dispatcher(
+        settings,
+        dead_letter_store=dead_letter_store,
+    )
+    integrations_api.set_dependencies(event_dispatcher, dead_letter_store)
     sop_manager = SopManager()
     binding_manager = BindingManager(settings.bindings_path)
     training_session = TrainingSession()
@@ -616,6 +625,7 @@ app.include_router(training_router)
 app.include_router(labeling_router)
 app.include_router(yolo_training_router)
 app.include_router(bindings_router)
+app.include_router(integrations_router)
 
 
 # Static frontend directory, populated by `npm run build`.
@@ -667,6 +677,11 @@ async def health():
         "inference_fps": round(inference_count / uptime, 3),
         "metrics": snapshot,
         "integrations": event_dispatcher.status(),
+        "dead_letters": (
+            dead_letter_store.stats()
+            if dead_letter_store is not None
+            else {"count": 0}
+        ),
     }
 
 

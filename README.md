@@ -61,6 +61,8 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 - **Flexible Camera Sources** — USB device index, RTSP/HTTP stream URL, or local video file through `SOP_CAMERA_DEVICE`
 - **Real-time Video Stream** — MJPEG camera feed with YOLO detection overlays and authenticated browser streaming
 - **Per-Camera Runtime Isolation** — Each camera owns its detector, SOP state, alerts, screenshots, records, and WebSocket events
+- **Explicit Camera/SOP Bindings** — Persist which SOP runs on each camera instead of starting every SOP everywhere
+- **RTSP Reconnect Supervision** — Interrupted streams reopen with bounded exponential backoff
 - **SOP Lifecycle Control** — Start and stop SOP instances from the API or dashboard
 - **SOP State Machine** — Tracks progress, strict ordering, hit-frame confirmation, and terminal timeout transitions
 - **Timeout Supervisor** — Background sweep creates timeout events, alerts, records, and WebSocket updates
@@ -75,11 +77,13 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 - **MQTT Events** — Optional MQTT publishing for MES, PLC bridges, or external automation
 - **Non-Blocking Event Delivery** — One bounded queue per sink keeps slow Webhooks/MQTT away from camera inference
 - **Retry and Dead-Letter Accounting** — Exponential retry, dropped-event counts, queue depth, and dead-letter metrics
+- **Durable Dead-Letter Replay** — Failed events persist to JSONL and can be inspected, replayed, or deleted
 
 ### AI Recognition
 - **YOLO26 Object Detection** — Default real-time detector for 80 object classes, with legacy YOLOv8 model support and mock mode for testing
 - **MediaPipe Hand Landmarks** — Extracts 21 hand landmarks × 2 hands (126-dimensional feature vector)
 - **LSTM Temporal Classifier** — Temporal action recognition based on YOLO + hand features
+- **Live Temporal Runtime** — Per-camera feature buffers feed the trained temporal model during monitoring
 - **Multi-scale Window Voting** — Prediction fusion across multiple window lengths (16/32/48 frames) to reduce recognition jitter
 - **Top-3 Candidate Display** — Dashboard shows top 3 most likely steps with confidence scores in real-time
 
@@ -186,6 +190,7 @@ sop-monitor/
 │   │   ├── feature_fusion.py       # YOLO + hand feature fusion
 │   │   ├── lstm_classifier.py      # LSTM classifier + multi-scale voting
 │   │   ├── lstm_trainer.py         # LSTM model trainer
+│   │   ├── temporal_runtime.py     # Per-camera live temporal inference
 │   │   ├── mock_data.py            # Synthetic training data generator
 │   │   └── models/
 │   │       └── hand_landmarker.task # MediaPipe hand detection model
@@ -212,6 +217,8 @@ sop-monitor/
 │   │   ├── ws.py                   # WebSocket real-time push
 │   │   ├── sop.py                  # SOP REST API + templates
 │   │   ├── monitor.py              # Monitor data + records query + CSV export + candidates
+│   │   ├── bindings.py             # Camera/SOP binding CRUD
+│   │   ├── integrations.py         # Dead-letter list/replay/delete
 │   │   ├── video.py                # MJPEG stream + snapshots + multi-camera
 │   │   ├── video_analysis.py       # Video file upload analysis
 │   │   ├── alert_config.py         # Alert rule CRUD
@@ -248,7 +255,7 @@ sop-monitor/
 ├── sop_definitions/
 │   ├── example_assembly.yaml       # Example SOP
 │   └── templates/                  # 4 pre-built templates
-├── tests/                          # 187 test cases
+├── tests/                          # 207 test cases
 ├── scripts/                        # Startup + benchmark scripts
 ├── Dockerfile                      # Multi-stage build (frontend + backend)
 ├── docker-compose.yml              # Docker Compose service definition
@@ -272,6 +279,7 @@ steps:
       min_confidence: 0.6
       required_count: 1
       confirm_frames: 3    # Consecutive frames required for confirmation
+      expected_actions: ["pick_up"]  # Optional temporal-model gate
 ```
 
 ## API Endpoints
@@ -300,10 +308,25 @@ steps:
 | POST | `/api/monitor/stop/{sop_id}?camera_id=` | Stop one camera instance, or all instances when omitted |
 | GET | `/api/monitor/sop/{sop_id}/state?camera_id=default` | Get one camera's SOP state |
 | GET | `/api/monitor/detection/candidates?camera_id=` | Top-3 candidates, globally or for one camera |
+| GET | `/api/monitor/detection/temporal?camera_id=` | Latest temporal prediction per camera |
 | GET | `/api/monitor/records` | Operation records query |
 | GET | `/api/monitor/records/export` | CSV export |
 | GET | `/api/monitor/alerts` | Recent alerts list |
 | POST | `/api/monitor/alerts/{alert_id}/acknowledge` | Acknowledge an alert |
+
+### Camera/SOP Bindings
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/bindings/` | List persistent camera/SOP bindings |
+| POST | `/api/bindings/` | Create or update a binding |
+| DELETE | `/api/bindings/{camera_id}/{sop_id}` | Delete a binding |
+
+### Dead Letters
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/integrations/dead-letters` | List persisted failed events |
+| POST | `/api/integrations/dead-letters/{id}/replay` | Replay through the original named sink |
+| DELETE | `/api/integrations/dead-letters/{id}` | Delete a dead-letter record |
 
 ### Video
 | Method | Path | Description |
@@ -378,9 +401,14 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_CAMERA_DEVICE` | 0 | Local camera index, RTSP/HTTP stream URL, or video file path |
 | `SOP_CAMERA_DEVICES` | "" | Multi-camera sources (comma-separated device indices or stream URLs) |
 | `SOP_CAMERA_FPS` | 15 | Capture frame rate |
+| `SOP_CAMERA_READ_FAILURES_BEFORE_RECONNECT` | 10 | Consecutive reads before reconnect |
+| `SOP_CAMERA_RECONNECT_INITIAL_SECONDS` | 1 | Initial reconnect delay |
+| `SOP_CAMERA_RECONNECT_MAX_SECONDS` | 30 | Maximum reconnect delay |
 | `SOP_MODEL_PATH` | models/yolo26n.pt | YOLO model path |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | Detection confidence threshold |
 | `SOP_INFERENCE_INTERVAL` | 0.5 | Inference interval (seconds) |
+| `SOP_LSTM_MODEL_PATH` | backend/inference/models/lstm_step_classifier.pt | Temporal model path |
+| `SOP_LSTM_MIN_CONFIDENCE` | 0.5 | Minimum temporal-model action confidence |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | Default hit-frame confirmation count |
 | `SOP_STRICT_ORDER` | false | Strict order mode (disallow step skipping) |
 | `SOP_ALERT_COOLDOWN` | 30 | Alert deduplication cooldown (seconds) |
@@ -388,6 +416,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_SECRET_KEY` | Auto-generated if unset | JWT signing key (set a stable random value in production) |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token expiration (minutes) |
 | `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | Default admin password |
+| `SOP_BINDINGS_PATH` | sop_bindings.yaml | Persistent camera/SOP binding file |
 | `SOP_WEBHOOK_URL` | "" | Optional signed event webhook URL |
 | `SOP_WEBHOOK_SECRET` | "" | HMAC secret for webhook signatures |
 | `SOP_MQTT_BROKER` | "" | Optional MQTT broker hostname |
@@ -400,6 +429,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_EVENT_RETRY_BASE_SECONDS` | 1 | Initial exponential-backoff delay |
 | `SOP_EVENT_RETRY_MAX_SECONDS` | 30 | Maximum retry delay |
 | `SOP_EVENT_SHUTDOWN_FLUSH_SECONDS` | 5 | Graceful shutdown flush timeout |
+| `SOP_DEAD_LETTER_PATH` | dead_letters.jsonl | Durable failed-event store |
 
 ## Testing
 

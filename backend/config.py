@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     event_retry_base_seconds: float = 1.0
     event_retry_max_seconds: float = 30.0
     event_shutdown_flush_seconds: float = 5.0
+    dead_letter_path: str = str(
+        Path(__file__).parent.parent / "dead_letters.jsonl"
+    )
 
     @field_validator("camera_device", mode="before")
     @classmethod

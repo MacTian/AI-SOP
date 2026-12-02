@@ -25,6 +25,7 @@ class _SinkWorker:
         max_attempts: int,
         retry_base_seconds: float,
         retry_max_seconds: float,
+        dead_letter_store=None,
     ):
         self.sink = sink
         self.name = getattr(sink, "name", sink.__class__.__name__)
@@ -32,6 +33,7 @@ class _SinkWorker:
         self._max_attempts = max(max_attempts, 1)
         self._retry_base_seconds = max(retry_base_seconds, 0.0)
         self._retry_max_seconds = max(retry_max_seconds, 0.0)
+        self._dead_letter_store = dead_letter_store
         self._lock = threading.RLock()
         self._condition = threading.Condition(self._lock)
         self._stop_event = threading.Event()
@@ -42,6 +44,7 @@ class _SinkWorker:
         self._dead_lettered = 0
         self._dropped = 0
         self._last_error: str | None = None
+        self._last_dead_letter_id: str | None = None
         self._thread = threading.Thread(
             target=self._run,
             name=f"event-sink-{self.name}",
@@ -101,6 +104,14 @@ class _SinkWorker:
                 else:
                     self._dead_lettered += 1
                     logger.warning(f"Event sink dead-lettered: {self._last_error}")
+                    if self._dead_letter_store is not None:
+                        record = self._dead_letter_store.append(
+                            sink_name=self.name,
+                            event_type=event_type,
+                            payload=payload,
+                            error=self._last_error or "delivery failed",
+                        )
+                        self._last_dead_letter_id = record.id
                 self._active -= 1
                 self._condition.notify_all()
 
@@ -139,6 +150,7 @@ class _SinkWorker:
                 "dead_lettered": self._dead_lettered,
                 "dropped": self._dropped,
                 "last_error": self._last_error,
+                "last_dead_letter_id": self._last_dead_letter_id,
                 "running": self._thread.is_alive() and not self._stopped,
             }
 
@@ -153,6 +165,7 @@ class EventDispatcher:
         max_attempts: int = 3,
         retry_base_seconds: float = 1.0,
         retry_max_seconds: float = 30.0,
+        dead_letter_store=None,
     ):
         self._workers = [
             _SinkWorker(
@@ -161,6 +174,7 @@ class EventDispatcher:
                 max_attempts=max_attempts,
                 retry_base_seconds=retry_base_seconds,
                 retry_max_seconds=retry_max_seconds,
+                dead_letter_store=dead_letter_store,
             )
             for sink in sinks
         ]
@@ -179,6 +193,12 @@ class EventDispatcher:
 
     def stop(self, flush_timeout: float = 5.0) -> bool:
         return all(worker.stop(flush_timeout) for worker in self._workers)
+
+    def replay(self, sink_name: str, event_type: str, payload: dict) -> bool:
+        for worker in self._workers:
+            if worker.name == sink_name:
+                return worker.enqueue(event_type, payload)
+        return False
 
     def status(self) -> dict:
         sinks = [worker.status() for worker in self._workers]
@@ -286,7 +306,7 @@ def build_envelope(event_type: str, payload: dict) -> dict:
     }
 
 
-def build_event_dispatcher(config) -> EventDispatcher:
+def build_event_dispatcher(config, dead_letter_store=None) -> EventDispatcher:
     """Build sinks from application settings."""
     sinks = []
     if config.webhook_url:
@@ -320,4 +340,5 @@ def build_event_dispatcher(config) -> EventDispatcher:
             "event_retry_max_seconds",
             30.0,
         ),
+        dead_letter_store=dead_letter_store,
     )

@@ -61,6 +61,8 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 - **灵活摄像头源** — 通过 `SOP_CAMERA_DEVICE` 支持 USB 编号、RTSP/HTTP 地址或本地视频文件
 - **实时视频流** — MJPEG 摄像头画面，叠加 YOLO 检测框，并支持浏览器认证流
 - **摄像头级运行隔离** — 每路摄像头拥有独立 Detector、SOP 状态、告警、截图、记录和 WebSocket 事件
+- **显式摄像头/SOP 绑定** — 持久化每路摄像头运行哪个 SOP，不再向所有摄像头启动所有 SOP
+- **RTSP 重连监督** — 断流后按有上限的指数退避自动重新打开
 - **SOP 生命周期控制** — 可从 API 或 Dashboard 启动、停止 SOP 实例
 - **SOP 状态机** — 跟踪步骤进度、严格顺序、命中帧确认和终态超时流转
 - **超时监督** — 后台扫描并生成超时事件、告警、记录和 WebSocket 更新
@@ -75,11 +77,13 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 - **MQTT 事件** — 可选发布到 MQTT，用于 MES、PLC 网桥或外部自动化
 - **非阻塞事件投递** — 每个 Sink 使用独立有界队列，慢 Webhook/MQTT 不会阻塞摄像头推理
 - **重试与死信统计** — 指数退避重试、丢弃计数、队列深度和死信指标
+- **持久化死信重放** — 失败事件写入 JSONL，可查询、重放或删除
 
 ### AI 识别
 - **YOLO26 目标检测** — 默认实时检测 80 类物体，兼容旧版 YOLOv8 模型，并支持 mock 模式
 - **MediaPipe 手部关键点** — 提取 21 个手部关键点 × 2 只手（126 维特征）
 - **LSTM 时序分类器** — 基于 YOLO + 手部特征的时序动作识别
+- **实时时序运行时** — 每路摄像头维护特征缓冲并实时调用训练好的时序模型
 - **多尺度窗口投票** — 多窗口长度预测融合（16/32/48 帧），降低识别抖动
 - **Top3 候选展示** — Dashboard 实时显示最可能的 3 个步骤及置信度
 
@@ -186,6 +190,7 @@ sop-monitor/
 │   │   ├── feature_fusion.py       # YOLO + 手部特征融合
 │   │   ├── lstm_classifier.py      # LSTM 分类器 + 多尺度投票
 │   │   ├── lstm_trainer.py         # LSTM 模型训练器
+│   │   ├── temporal_runtime.py     # 每摄像头实时时序推理
 │   │   ├── mock_data.py            # 合成训练数据生成
 │   │   └── models/
 │   │       └── hand_landmarker.task # MediaPipe 手部检测模型
@@ -212,6 +217,8 @@ sop-monitor/
 │   │   ├── ws.py                   # WebSocket 实时推送
 │   │   ├── sop.py                  # SOP REST API + 模板
 │   │   ├── monitor.py              # 监控数据 + 记录查询 + CSV 导出 + 候选
+│   │   ├── bindings.py             # 摄像头/SOP 绑定 CRUD
+│   │   ├── integrations.py         # 死信查询/重放/删除
 │   │   ├── video.py                # MJPEG 视频流 + 截图服务 + 多摄像头
 │   │   ├── video_analysis.py       # 视频文件上传分析
 │   │   ├── alert_config.py         # 告警规则 CRUD
@@ -248,7 +255,7 @@ sop-monitor/
 ├── sop_definitions/
 │   ├── example_assembly.yaml       # 示例 SOP
 │   └── templates/                  # 4 个预置模板
-├── tests/                          # 187 个测试用例
+├── tests/                          # 207 个测试用例
 ├── scripts/                        # 启动与基准测试脚本
 ├── Dockerfile                      # 多阶段构建（前端 + 后端）
 ├── docker-compose.yml              # Docker Compose 服务定义
@@ -272,6 +279,7 @@ steps:
       min_confidence: 0.6
       required_count: 1
       confirm_frames: 3    # 连续 3 帧确认才完成
+      expected_actions: ["pick_up"]  # 可选的时序模型校验
 ```
 
 ## API 接口
@@ -300,10 +308,25 @@ steps:
 | POST | `/api/monitor/stop/{sop_id}?camera_id=` | 停止指定摄像头实例；省略时停止该 SOP 全部实例 |
 | GET | `/api/monitor/sop/{sop_id}/state?camera_id=default` | 获取指定摄像头的 SOP 状态 |
 | GET | `/api/monitor/detection/candidates?camera_id=` | Top3 候选步骤，可全局或按摄像头查询 |
+| GET | `/api/monitor/detection/temporal?camera_id=` | 每路摄像头最新时序预测 |
 | GET | `/api/monitor/records` | 操作记录查询 |
 | GET | `/api/monitor/records/export` | CSV 导出 |
 | GET | `/api/monitor/alerts` | 最近告警列表 |
 | POST | `/api/monitor/alerts/{alert_id}/acknowledge` | 确认单条告警 |
+
+### 摄像头/SOP 绑定
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/bindings/` | 列出持久化绑定 |
+| POST | `/api/bindings/` | 创建或更新绑定 |
+| DELETE | `/api/bindings/{camera_id}/{sop_id}` | 删除绑定 |
+
+### 死信
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/integrations/dead-letters` | 列出持久化失败事件 |
+| POST | `/api/integrations/dead-letters/{id}/replay` | 通过原 Sink 重放 |
+| DELETE | `/api/integrations/dead-letters/{id}` | 删除死信 |
 
 ### 视频
 | 方法 | 路径 | 说明 |
@@ -377,9 +400,14 @@ steps:
 | `SOP_CAMERA_DEVICE` | 0 | 本地摄像头编号、RTSP/HTTP 视频流地址或视频文件路径 |
 | `SOP_CAMERA_DEVICES` | "" | 多摄像头源（逗号分隔的设备编号或视频流地址） |
 | `SOP_CAMERA_FPS` | 15 | 采集帧率 |
+| `SOP_CAMERA_READ_FAILURES_BEFORE_RECONNECT` | 10 | 触发重连前的连续读取失败次数 |
+| `SOP_CAMERA_RECONNECT_INITIAL_SECONDS` | 1 | 初始重连延迟 |
+| `SOP_CAMERA_RECONNECT_MAX_SECONDS` | 30 | 最大重连延迟 |
 | `SOP_MODEL_PATH` | models/yolo26n.pt | YOLO 模型路径 |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | 检测置信度阈值 |
 | `SOP_INFERENCE_INTERVAL` | 0.5 | 推理间隔（秒） |
+| `SOP_LSTM_MODEL_PATH` | backend/inference/models/lstm_step_classifier.pt | 时序模型路径 |
+| `SOP_LSTM_MIN_CONFIDENCE` | 0.5 | 时序动作最低置信度 |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | 默认命中帧确认数 |
 | `SOP_STRICT_ORDER` | false | 严格顺序模式（禁止跳步） |
 | `SOP_ALERT_COOLDOWN` | 30 | 告警去重冷却（秒） |
@@ -387,6 +415,7 @@ steps:
 | `SOP_SECRET_KEY` | 未设置时自动生成 | JWT 签名密钥（生产环境请设置稳定的随机值） |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token 有效期（分钟） |
 | `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | 默认管理员密码 |
+| `SOP_BINDINGS_PATH` | sop_bindings.yaml | 摄像头/SOP 绑定文件 |
 | `SOP_WEBHOOK_URL` | "" | 可选的事件 Webhook 地址 |
 | `SOP_WEBHOOK_SECRET` | "" | Webhook HMAC 签名密钥 |
 | `SOP_MQTT_BROKER` | "" | 可选的 MQTT Broker 地址 |
@@ -399,6 +428,7 @@ steps:
 | `SOP_EVENT_RETRY_BASE_SECONDS` | 1 | 指数退避初始延迟 |
 | `SOP_EVENT_RETRY_MAX_SECONDS` | 30 | 最大重试延迟 |
 | `SOP_EVENT_SHUTDOWN_FLUSH_SECONDS` | 5 | 优雅关闭时的队列刷新超时 |
+| `SOP_DEAD_LETTER_PATH` | dead_letters.jsonl | 持久化失败事件文件 |
 
 ## 测试
 
