@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     camera_fps: int = 15
     camera_width: int = 640
     camera_height: int = 480
+    camera_read_failures_before_reconnect: int = 10
+    camera_reconnect_initial_seconds: float = 1.0
+    camera_reconnect_max_seconds: float = 30.0
 
     # Inference
     model_path: str = str(Path(__file__).parent.parent / "models" / "yolo26n.pt")
