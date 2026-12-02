@@ -33,6 +33,8 @@ class CameraCapture:
         self._lock = threading.Lock()
         self._running = False
         self._thread: threading.Thread | None = None
+        self._reconnecting = False
+        self._stop_event = threading.Event()
 
     def start(self) -> bool:
         """Open camera and start capture thread."""
@@ -40,21 +42,11 @@ class CameraCapture:
             logger.warning("Camera capture already running")
             return True
 
-        self._cap = cv2.VideoCapture(self.source.open_value)
+        self._stop_event.clear()
+        self._cap = self._open_capture()
         if not self._cap.isOpened():
-            metrics.record_reconnect(self.source.label)
-            if self.source.kind == "device":
-                current = int(self.source.open_value)
-                alt = 1 if current == 0 else 0
-                logger.warning(f"Cannot open device {current}, trying device {alt}")
-                self._cap = cv2.VideoCapture(alt)
-            if not self._cap.isOpened():
-                logger.error(f"Cannot open camera source {self.source.label}")
-                return False
-
-        self._cap.set(cv2.CAP_PROP_FRAME_WIDTH, settings.camera_width)
-        self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, settings.camera_height)
-        self._cap.set(cv2.CAP_PROP_FPS, settings.camera_fps)
+            logger.error(f"Cannot open camera source {self.source.label}")
+            return False
 
         self._running = True
         self._thread = threading.Thread(target=self._capture_loop, daemon=True)
@@ -65,6 +57,7 @@ class CameraCapture:
     def stop(self):
         """Stop capture thread and release camera."""
         self._running = False
+        self._stop_event.set()
         if self._thread:
             self._thread.join(timeout=3.0)
         if self._cap:
@@ -81,20 +74,77 @@ class CameraCapture:
     def is_running(self) -> bool:
         return self._running
 
+    @property
+    def is_reconnecting(self) -> bool:
+        return self._reconnecting
+
+    def _open_capture(self):
+        capture = cv2.VideoCapture(self.source.open_value)
+        if not capture.isOpened():
+            metrics.record_reconnect(self.source.label)
+            if self.source.kind == "device":
+                current = int(self.source.open_value)
+                alt = 1 if current == 0 else 0
+                logger.warning(
+                    f"Cannot open device {current}, trying device {alt}"
+                )
+                capture = cv2.VideoCapture(alt)
+        if capture.isOpened():
+            capture.set(cv2.CAP_PROP_FRAME_WIDTH, settings.camera_width)
+            capture.set(cv2.CAP_PROP_FRAME_HEIGHT, settings.camera_height)
+            capture.set(cv2.CAP_PROP_FPS, settings.camera_fps)
+        return capture
+
+    def _reconnect(self) -> bool:
+        """Reopen a stream/device with bounded exponential backoff."""
+        if self.source.kind == "file":
+            return False
+
+        self._reconnecting = True
+        if self._cap is not None:
+            self._cap.release()
+            self._cap = None
+
+        delay = max(settings.camera_reconnect_initial_seconds, 0.0)
+        max_delay = max(settings.camera_reconnect_max_seconds, delay)
+        while self._running and not self._stop_event.is_set():
+            capture = self._open_capture()
+            if capture.isOpened():
+                self._cap = capture
+                self._reconnecting = False
+                logger.info(
+                    f"Camera reconnected: {self.source.label}"
+                )
+                return True
+            capture.release()
+            if self._stop_event.wait(delay):
+                break
+            delay = min(max(delay * 2, 0.1), max_delay)
+
+        self._reconnecting = False
+        return False
+
     def _capture_loop(self):
         """Background loop: read frames at configured FPS."""
         import numpy as np
         interval = 1.0 / settings.camera_fps
         fail_count = 0
-        max_fails = 10  # After 10 consecutive failures, mark as not running
+        max_fails = max(
+            settings.camera_read_failures_before_reconnect,
+            1,
+        )
         while self._running:
             ret, frame = self._cap.read()
             if not ret:
                 fail_count += 1
                 if fail_count == max_fails:
-                    logger.error(f"Camera failed {fail_count} consecutive reads — stopping capture")
-                    self._running = False
-                    break
+                    logger.error(
+                        f"Camera failed {fail_count} consecutive reads"
+                    )
+                    if not self._reconnect():
+                        self._running = False
+                        break
+                    fail_count = 0
                 elif fail_count % 5 == 0:
                     logger.warning(f"Camera read failed {fail_count} times...")
                 time.sleep(0.1)

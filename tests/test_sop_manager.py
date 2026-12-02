@@ -16,7 +16,11 @@ def make_test_sop(sop_id="test_mgr"):
         steps=[
             SopStep(
                 step_id="s1", name="Step 1", order=0,
-                rule=StepRule(expected_objects=["hand"], min_confidence=0.6),
+                rule=StepRule(
+                    expected_objects=["hand"],
+                    expected_actions=["pick_up"],
+                    min_confidence=0.6,
+                ),
             ),
             SopStep(
                 step_id="s2", name="Step 2", order=1,
@@ -37,6 +41,7 @@ def test_sop_manager_save_and_load():
         assert loaded.name == "Test SOP"
         assert len(loaded.steps) == 2
         assert loaded.steps[0].rule.expected_objects == ["hand"]
+        assert loaded.steps[0].rule.expected_actions == ["pick_up"]
 
 
 def test_sop_manager_list():

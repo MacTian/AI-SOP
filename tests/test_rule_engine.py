@@ -131,3 +131,35 @@ def test_rule_engine_clear_rules():
     result = make_detections([("hand", 0.9)])
     events = engine.evaluate("test_sop", result)
     assert len(events) == 0
+
+
+def test_rule_engine_requires_expected_temporal_action():
+    engine = RuleEngine()
+    engine.load_rules("test_sop", [
+        {
+            "step_id": "s1",
+            "step_name": "Step 1",
+            "expected_objects": ["hand"],
+            "expected_actions": ["pick_up"],
+            "min_confidence": 0.5,
+            "required_count": 1,
+        }
+    ])
+    result = make_detections([("hand", 0.9)])
+
+    assert engine.evaluate("test_sop", result) == []
+    assert engine.evaluate(
+        "test_sop",
+        result,
+        temporal_action="put_down",
+        temporal_confidence=0.9,
+    ) == []
+
+    events = engine.evaluate(
+        "test_sop",
+        result,
+        temporal_action="pick_up",
+        temporal_confidence=0.85,
+    )
+    assert len(events) == 1
+    assert events[0].details["temporal_action"] == "pick_up"

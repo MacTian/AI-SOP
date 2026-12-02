@@ -25,6 +25,7 @@ _sop_manager = None
 
 # Cache latest detection candidates per camera
 _latest_candidates: dict[str, list[dict]] = {}
+_latest_temporal: dict[str, dict] = {}
 
 
 def set_state_machine(sm):
@@ -59,6 +60,10 @@ def update_candidates(candidates: list[dict], camera_id: str = "default"):
         {**candidate, "camera_id": camera_id}
         for candidate in candidates
     ]
+
+
+def update_temporal_prediction(camera_id: str, prediction: dict):
+    _latest_temporal[str(camera_id)] = prediction
 
 
 @router.get("/status")
@@ -251,3 +256,12 @@ async def get_detection_candidates(camera_id: str | None = None):
     ]
     candidates.sort(key=lambda item: item.get("score", 0.0), reverse=True)
     return {"candidates": candidates[:3]}
+
+
+@router.get("/detection/temporal")
+async def get_temporal_predictions(camera_id: str | None = None):
+    """Return the latest temporal-model prediction per camera."""
+    if camera_id is not None:
+        prediction = _latest_temporal.get(str(camera_id))
+        return {"predictions": [prediction] if prediction else []}
+    return {"predictions": list(_latest_temporal.values())}

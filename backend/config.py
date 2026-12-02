@@ -22,14 +22,25 @@ class Settings(BaseSettings):
     camera_fps: int = 15
     camera_width: int = 640
     camera_height: int = 480
+    camera_read_failures_before_reconnect: int = 10
+    camera_reconnect_initial_seconds: float = 1.0
+    camera_reconnect_max_seconds: float = 30.0
 
     # Inference
     model_path: str = str(Path(__file__).parent.parent / "models" / "yolo26n.pt")
     confidence_threshold: float = 0.5
     inference_interval: float = 0.5  # seconds between inferences
+    lstm_model_path: str = str(
+        Path(__file__).parent / "inference" / "models" /
+        "lstm_step_classifier.pt"
+    )
+    lstm_min_confidence: float = 0.5
 
     # SOP definitions directory
     sop_dir: str = str(Path(__file__).parent.parent / "sop_definitions")
+    bindings_path: str = str(
+        Path(__file__).parent.parent / "sop_bindings.yaml"
+    )
 
     # Database
     database_url: str = "sqlite:///./sop_monitor.db"
@@ -66,6 +77,9 @@ class Settings(BaseSettings):
     event_retry_base_seconds: float = 1.0
     event_retry_max_seconds: float = 30.0
     event_shutdown_flush_seconds: float = 5.0
+    dead_letter_path: str = str(
+        Path(__file__).parent.parent / "dead_letters.jsonl"
+    )
 
     @field_validator("camera_device", mode="before")
     @classmethod

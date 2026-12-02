@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import numpy as np
 from contextlib import asynccontextmanager
 
 from pathlib import Path
@@ -20,16 +21,21 @@ from backend.extractor.rule_engine import RuleEngine
 from backend.extractor.event import SopEvent
 from backend.sop.state_machine import StateMachineEngine
 from backend.sop.sop_manager import SopManager
+from backend.sop.bindings import BindingManager
 from backend.alert.manager import AlertManager
 from backend.training.session import TrainingSession
 from backend.training.analyzer import StepAnalyzer
 from backend.inference.lstm_trainer import LstmTrainer
 from backend.inference.hand_extractor import HandExtractor
 from backend.inference.gesture_classifier import GestureClassifier
+from backend.inference.feature_fusion import fuse_features
+from backend.inference.hand_extractor import TOTAL_HAND_FEATURE_SIZE
+from backend.inference.temporal_runtime import TemporalPrediction, TemporalRuntime
 from backend.models.database import init_db, SessionLocal
 from backend.models.record import OperationRecord
 from backend.observability.metrics import metrics
 from backend.integrations.events import EventDispatcher, build_event_dispatcher
+from backend.integrations.dead_letter import DeadLetterStore
 
 # Import routers
 from backend.api.ws import router as ws_router, heartbeat_loop, broadcast_event
@@ -46,6 +52,10 @@ from backend.api import video_analysis as video_analysis_api
 from backend.api.auth import router as auth_router
 from backend.api.labeling import router as labeling_router
 from backend.api.yolo_training import router as yolo_training_router
+from backend.api.bindings import router as bindings_router
+from backend.api import bindings as bindings_api
+from backend.api.integrations import router as integrations_router
+from backend.api import integrations as integrations_api
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -58,6 +68,7 @@ state_machine: StateMachineEngine | None = None
 alert_manager: AlertManager | None = None
 rule_engine: RuleEngine | None = None
 event_dispatcher: EventDispatcher = EventDispatcher([])
+dead_letter_store: DeadLetterStore | None = None
 
 # Event loop captured during startup, used to broadcast from worker threads
 _loop: asyncio.AbstractEventLoop | None = None
@@ -77,6 +88,7 @@ def _load_sop_rules(sop_mgr: SopManager, rules: RuleEngine):
                     "step_name": step.name,
                     "expected_objects": step.rule.expected_objects,
                     "expected_gestures": step.rule.expected_gestures,
+                    "expected_actions": step.rule.expected_actions,
                     "min_confidence": step.rule.min_confidence,
                     "required_count": step.rule.required_count,
                 }
@@ -111,13 +123,29 @@ def _save_record(event, screenshot_path=None):
         db.close()
 
 
-def sync_sop_instances(state_machine, sops, camera_ids) -> None:
-    """Ensure every active camera has an instance for every loaded SOP."""
-    desired = {
-        (str(camera_id), sop_id)
-        for camera_id in camera_ids
-        for sop_id in sops
-    }
+def sync_sop_instances(
+    state_machine,
+    sops,
+    camera_ids,
+    bindings=None,
+) -> None:
+    """Ensure active cameras have only their explicitly bound SOP instances."""
+    active_cameras = {str(camera_id) for camera_id in camera_ids}
+    if bindings is None:
+        desired = {
+            (camera_id, sop_id)
+            for camera_id in active_cameras
+            for sop_id in sops
+        }
+    else:
+        desired = {
+            (str(binding.camera_id), binding.sop_id)
+            for binding in bindings
+            if (
+                str(binding.camera_id) in active_cameras
+                and binding.sop_id in sops
+            )
+        }
     existing = {
         (state["camera_id"], state["sop_id"])
         for state in state_machine.get_all_states()
@@ -220,7 +248,7 @@ async def timeout_loop(interval: float):
 async def lifespan(app: FastAPI):
     """Startup and shutdown lifecycle."""
     global camera, inference_engine, multi_camera, state_machine
-    global alert_manager, rule_engine, event_dispatcher
+    global alert_manager, rule_engine, event_dispatcher, dead_letter_store
     global _loop, _heartbeat_task, _timeout_task
 
     logger.info("Starting AI SOP Monitor...")
@@ -238,11 +266,21 @@ async def lifespan(app: FastAPI):
     state_machine = StateMachineEngine(strict_order=settings.strict_order)
     alert_manager = AlertManager()
     rule_engine = RuleEngine()
-    event_dispatcher = build_event_dispatcher(settings)
+    dead_letter_store = DeadLetterStore(settings.dead_letter_path)
+    event_dispatcher = build_event_dispatcher(
+        settings,
+        dead_letter_store=dead_letter_store,
+    )
+    integrations_api.set_dependencies(event_dispatcher, dead_letter_store)
     sop_manager = SopManager()
+    binding_manager = BindingManager(settings.bindings_path)
     training_session = TrainingSession()
     step_analyzer = StepAnalyzer()
     lstm_trainer = LstmTrainer()
+    temporal_runtime = TemporalRuntime(
+        model_path=settings.lstm_model_path,
+        min_confidence=settings.lstm_min_confidence,
+    )
 
     # Hand gesture recognition (graceful fallback if MediaPipe unavailable)
     hand_extractor = HandExtractor()
@@ -268,6 +306,7 @@ async def lifespan(app: FastAPI):
     training_api.set_analyzer(step_analyzer)
     training_api.set_sop_manager(sop_manager)
     training_api.set_lstm_trainer(lstm_trainer)
+    bindings_api.set_manager(binding_manager)
 
     # Wire up video analysis API
     video_analysis_api.set_detector(detector)
@@ -298,18 +337,29 @@ async def lifespan(app: FastAPI):
 
     _reload_sop_cache()
 
+    def _active_camera_ids():
+        if multi_camera:
+            return multi_camera.get_active_cameras()
+        if camera and camera.is_running:
+            return ["default"]
+        return []
+
+    def _resync_bound_instances():
+        sync_sop_instances(
+            state_machine,
+            _sop_cache,
+            _active_camera_ids(),
+            bindings=binding_manager.list_bindings(),
+        )
+
+    bindings_api.set_on_change_callback(_resync_bound_instances)
+
     # Wire up SOP change callback: reload rules + cache when SOPs are created/deleted
     from backend.api.sop import set_on_change_callback
     def _on_sop_change():
         _load_sop_rules(sop_manager, rule_engine)
         _reload_sop_cache()
-        if multi_camera:
-            camera_ids = multi_camera.get_active_cameras()
-        elif camera and camera.is_running:
-            camera_ids = ["default"]
-        else:
-            camera_ids = []
-        sync_sop_instances(state_machine, _sop_cache, camera_ids)
+        _resync_bound_instances()
         logger.info("Reloaded SOP rules and cache after change")
     set_on_change_callback(_on_sop_change)
 
@@ -333,6 +383,11 @@ async def lifespan(app: FastAPI):
 
         # Hand gesture recognition
         gesture_results = []
+        hand_features = np.zeros(
+            TOTAL_HAND_FEATURE_SIZE,
+            dtype=np.float32,
+        )
+        temporal_prediction = TemporalPrediction(False, None, 0.0, -1, [])
         try:
             frame = _frame_for_camera(camera_id)
             if frame is not None and hand_extractor._landmarker is not None:
@@ -341,13 +396,31 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             logger.debug(f"Gesture classification error: {e}")
 
+        temporal_prediction = temporal_runtime.update(
+            camera_id,
+            fuse_features(result, hand_features),
+        )
+        monitor_api.update_temporal_prediction(camera_id, {
+            "camera_id": camera_id,
+            "ready": temporal_prediction.ready,
+            "action": temporal_prediction.action,
+            "confidence": temporal_prediction.confidence,
+            "class_index": temporal_prediction.class_index,
+        })
+
         # Compute candidates + run rule engine in one pass
         all_candidates = []
         sop_ids = list(_sop_cache.keys())
 
         for sop_id in sop_ids:
             # Rule engine evaluation (with gesture support)
-            events = rule_engine.evaluate(sop_id, result, gesture_results)
+            events = rule_engine.evaluate(
+                sop_id,
+                result,
+                gesture_results,
+                temporal_action=temporal_prediction.action,
+                temporal_confidence=temporal_prediction.confidence,
+            )
 
             # Candidate scoring
             sop = _sop_cache.get(sop_id)
@@ -369,6 +442,8 @@ async def lifespan(app: FastAPI):
                             "match_ratio": round(match_ratio, 3),
                             "score": round(avg_conf * match_ratio, 3),
                             "matched_objects": [d.class_name for d in matching],
+                            "temporal_action": temporal_prediction.action,
+                            "temporal_confidence": temporal_prediction.confidence,
                         })
 
             for event in events:
@@ -485,7 +560,12 @@ async def lifespan(app: FastAPI):
             logger.warning("Camera not available - running in API-only mode")
             active_camera_ids = []
 
-    sync_sop_instances(state_machine, _sop_cache, active_camera_ids)
+    sync_sop_instances(
+        state_machine,
+        _sop_cache,
+        active_camera_ids,
+        bindings=binding_manager.list_bindings(),
+    )
 
     # Start heartbeat + timeout supervision background tasks
     global _heartbeat_task, _timeout_task
@@ -544,6 +624,8 @@ app.include_router(stats_router)
 app.include_router(training_router)
 app.include_router(labeling_router)
 app.include_router(yolo_training_router)
+app.include_router(bindings_router)
+app.include_router(integrations_router)
 
 
 # Static frontend directory, populated by `npm run build`.
@@ -595,6 +677,11 @@ async def health():
         "inference_fps": round(inference_count / uptime, 3),
         "metrics": snapshot,
         "integrations": event_dispatcher.status(),
+        "dead_letters": (
+            dead_letter_store.stats()
+            if dead_letter_store is not None
+            else {"count": 0}
+        ),
     }
 
 

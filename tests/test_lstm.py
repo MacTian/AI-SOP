@@ -95,6 +95,7 @@ def test_lstm_create_and_save_load(tmp_path):
     loaded = load_model(path)
     assert loaded.lstm.input_size == FUSED_FEATURE_SIZE
     assert loaded.fc[-1].out_features == 5
+    assert loaded.metadata == {"test": True}
 
     # Verify weights match
     for p1, p2 in zip(model.parameters(), loaded.parameters()):

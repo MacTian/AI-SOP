@@ -59,7 +59,7 @@ def test_event_dispatcher_stops_on_shutdown(monkeypatch):
     monkeypatch.setattr(
         main_mod,
         "build_event_dispatcher",
-        lambda _settings: FakeDispatcher(),
+        lambda _settings, **_kwargs: FakeDispatcher(),
     )
 
     with TestClient(main_mod.app):
@@ -260,6 +260,26 @@ def test_monitor_candidates_support_camera_filter(client, auth_headers):
     candidates = resp.json()["candidates"]
     assert len(candidates) == 1
     assert candidates[0]["camera_id"] == "camera-0"
+
+
+def test_monitor_temporal_prediction_endpoint(client, auth_headers):
+    from backend.api import monitor as monitor_api
+
+    monitor_api.update_temporal_prediction("camera-0", {
+        "camera_id": "camera-0",
+        "ready": True,
+        "action": "pick_up",
+        "confidence": 0.88,
+    })
+
+    resp = client.get(
+        "/api/monitor/detection/temporal?camera_id=camera-0",
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == 200
+    predictions = resp.json()["predictions"]
+    assert predictions[0]["action"] == "pick_up"
 
 
 # --- Alert Config API ---

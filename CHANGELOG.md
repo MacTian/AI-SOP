@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Persistent camera/SOP bindings with authenticated CRUD APIs.
+- Automatic RTSP/device reconnect with bounded exponential backoff.
+- Live per-camera temporal-model runtime and `expected_actions` SOP rules.
+- Durable JSONL dead-letter storage with authenticated replay/delete APIs.
+
 ### Changed
 
 - Webhook and MQTT delivery now uses independent bounded queues, background

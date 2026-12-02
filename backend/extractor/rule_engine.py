@@ -48,6 +48,8 @@ class RuleEngine:
         sop_id: str,
         detection_result: DetectionResult,
         gesture_results: list[GestureResult] | None = None,
+        temporal_action: str | None = None,
+        temporal_confidence: float = 0.0,
     ) -> list[SopEvent]:
         """Evaluate detections against rules for the given SOP.
 
@@ -68,6 +70,7 @@ class RuleEngine:
         for step in steps:
             expected_raw = step.get("expected_objects", [])
             expected_gestures = step.get("expected_gestures", [])
+            expected_actions = step.get("expected_actions", [])
             min_conf = step.get("min_confidence", 0.5)
             required_count = step.get("required_count", 1)
 
@@ -94,21 +97,29 @@ class RuleEngine:
             # - If only gestures: any gesture match
             has_object_match = len(matching) >= required_count
             has_gesture_match = len(gesture_matches) > 0
+            has_action_match = (
+                temporal_action in expected_actions
+                and temporal_confidence >= min_conf
+            )
 
-            if expected_gestures and expected_raw:
-                # Both object and gesture required
-                satisfied = has_object_match and has_gesture_match
-            elif expected_gestures:
-                # Only gesture required
-                satisfied = has_gesture_match
-            else:
-                # Only objects required
-                satisfied = has_object_match
+            checks = []
+            if expected_raw:
+                checks.append(has_object_match)
+            if expected_gestures:
+                checks.append(has_gesture_match)
+            if expected_actions:
+                checks.append(has_action_match)
+            satisfied = bool(checks) and all(checks)
 
             if satisfied:
                 obj_conf = sum(d.confidence for d in matching) / len(matching) if matching else 0
                 ges_conf = sum(g.confidence for g in gesture_matches) / len(gesture_matches) if gesture_matches else 0
-                avg_conf = max(obj_conf, ges_conf) if gesture_matches else obj_conf
+                confidences = [obj_conf] if expected_raw else []
+                if expected_gestures:
+                    confidences.append(ges_conf)
+                if expected_actions:
+                    confidences.append(temporal_confidence)
+                avg_conf = max(confidences) if confidences else 0
 
                 events.append(SopEvent(
                     sop_id=sop_id,
@@ -121,6 +132,9 @@ class RuleEngine:
                         "matched_gestures": [g.gesture for g in gesture_matches],
                         "expected_objects": expected_raw,
                         "expected_gestures": expected_gestures,
+                        "expected_actions": expected_actions,
+                        "temporal_action": temporal_action,
+                        "temporal_confidence": temporal_confidence,
                         "resolved_to": list(expected_coco),
                     },
                 ))
