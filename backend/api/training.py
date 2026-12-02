@@ -259,6 +259,7 @@ class LstmTrainRequest(BaseModel):
     num_classes: int = 5
     epochs: int = 30
     hidden_size: int = 128
+    class_names: list[str] | None = None
 
 
 @router.post("/lstm/train")
@@ -274,6 +275,18 @@ async def train_lstm(req: LstmTrainRequest):
     _lstm_trainer.num_classes = req.num_classes
     _lstm_trainer.epochs = req.epochs
     _lstm_trainer.hidden_size = req.hidden_size
+    if req.class_names:
+        if len(req.class_names) != req.num_classes:
+            raise HTTPException(
+                status_code=400,
+                detail="class_names length must match num_classes",
+            )
+        _lstm_trainer.class_names = req.class_names
+    else:
+        _lstm_trainer.class_names = [
+            f"step_{index}"
+            for index in range(req.num_classes)
+        ]
 
     # Run training synchronously (for now)
     result = _lstm_trainer.train()

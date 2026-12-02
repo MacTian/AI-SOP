@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     model_path: str = str(Path(__file__).parent.parent / "models" / "yolo26n.pt")
     confidence_threshold: float = 0.5
     inference_interval: float = 0.5  # seconds between inferences
+    lstm_model_path: str = str(
+        Path(__file__).parent / "inference" / "models" /
+        "lstm_step_classifier.pt"
+    )
+    lstm_min_confidence: float = 0.5
 
     # SOP definitions directory
     sop_dir: str = str(Path(__file__).parent.parent / "sop_definitions")

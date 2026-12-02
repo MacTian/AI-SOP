@@ -156,5 +156,6 @@ def load_model(path: str | Path) -> StepLSTM:
         num_layers=payload["num_layers"],
     )
     model.load_state_dict(payload["state_dict"])
+    model.metadata = payload.get("metadata", {})
     logger.info(f"Model loaded from {path}")
     return model

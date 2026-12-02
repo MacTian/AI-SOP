@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import numpy as np
 from contextlib import asynccontextmanager
 
 from pathlib import Path
@@ -27,6 +28,9 @@ from backend.training.analyzer import StepAnalyzer
 from backend.inference.lstm_trainer import LstmTrainer
 from backend.inference.hand_extractor import HandExtractor
 from backend.inference.gesture_classifier import GestureClassifier
+from backend.inference.feature_fusion import fuse_features
+from backend.inference.hand_extractor import TOTAL_HAND_FEATURE_SIZE
+from backend.inference.temporal_runtime import TemporalPrediction, TemporalRuntime
 from backend.models.database import init_db, SessionLocal
 from backend.models.record import OperationRecord
 from backend.observability.metrics import metrics
@@ -80,6 +84,7 @@ def _load_sop_rules(sop_mgr: SopManager, rules: RuleEngine):
                     "step_name": step.name,
                     "expected_objects": step.rule.expected_objects,
                     "expected_gestures": step.rule.expected_gestures,
+                    "expected_actions": step.rule.expected_actions,
                     "min_confidence": step.rule.min_confidence,
                     "required_count": step.rule.required_count,
                 }
@@ -263,6 +268,10 @@ async def lifespan(app: FastAPI):
     training_session = TrainingSession()
     step_analyzer = StepAnalyzer()
     lstm_trainer = LstmTrainer()
+    temporal_runtime = TemporalRuntime(
+        model_path=settings.lstm_model_path,
+        min_confidence=settings.lstm_min_confidence,
+    )
 
     # Hand gesture recognition (graceful fallback if MediaPipe unavailable)
     hand_extractor = HandExtractor()
@@ -365,6 +374,11 @@ async def lifespan(app: FastAPI):
 
         # Hand gesture recognition
         gesture_results = []
+        hand_features = np.zeros(
+            TOTAL_HAND_FEATURE_SIZE,
+            dtype=np.float32,
+        )
+        temporal_prediction = TemporalPrediction(False, None, 0.0, -1, [])
         try:
             frame = _frame_for_camera(camera_id)
             if frame is not None and hand_extractor._landmarker is not None:
@@ -373,13 +387,31 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             logger.debug(f"Gesture classification error: {e}")
 
+        temporal_prediction = temporal_runtime.update(
+            camera_id,
+            fuse_features(result, hand_features),
+        )
+        monitor_api.update_temporal_prediction(camera_id, {
+            "camera_id": camera_id,
+            "ready": temporal_prediction.ready,
+            "action": temporal_prediction.action,
+            "confidence": temporal_prediction.confidence,
+            "class_index": temporal_prediction.class_index,
+        })
+
         # Compute candidates + run rule engine in one pass
         all_candidates = []
         sop_ids = list(_sop_cache.keys())
 
         for sop_id in sop_ids:
             # Rule engine evaluation (with gesture support)
-            events = rule_engine.evaluate(sop_id, result, gesture_results)
+            events = rule_engine.evaluate(
+                sop_id,
+                result,
+                gesture_results,
+                temporal_action=temporal_prediction.action,
+                temporal_confidence=temporal_prediction.confidence,
+            )
 
             # Candidate scoring
             sop = _sop_cache.get(sop_id)
@@ -401,6 +433,8 @@ async def lifespan(app: FastAPI):
                             "match_ratio": round(match_ratio, 3),
                             "score": round(avg_conf * match_ratio, 3),
                             "matched_objects": [d.class_name for d in matching],
+                            "temporal_action": temporal_prediction.action,
+                            "temporal_confidence": temporal_prediction.confidence,
                         })
 
             for event in events:

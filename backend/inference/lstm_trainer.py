@@ -31,6 +31,7 @@ class LstmTrainer:
         epochs: int = 30,
         batch_size: int = 32,
         device: str = "cpu",
+        class_names: list[str] | None = None,
     ):
         self.num_classes = num_classes
         self.input_size = input_size
@@ -40,6 +41,10 @@ class LstmTrainer:
         self.epochs = epochs
         self.batch_size = batch_size
         self.device = device
+        self.class_names = class_names or [
+            f"step_{index}"
+            for index in range(num_classes)
+        ]
 
         self.model: StepLSTM | None = None
         self.training_history: list[dict] = []
@@ -139,6 +144,7 @@ class LstmTrainer:
             save_model(self.model, model_path, metadata={
                 "num_classes": self.num_classes,
                 "window_sizes": [16, 32, 48],
+                "class_names": self.class_names,
             })
 
             elapsed = time.time() - start_time

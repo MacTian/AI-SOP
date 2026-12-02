@@ -262,6 +262,26 @@ def test_monitor_candidates_support_camera_filter(client, auth_headers):
     assert candidates[0]["camera_id"] == "camera-0"
 
 
+def test_monitor_temporal_prediction_endpoint(client, auth_headers):
+    from backend.api import monitor as monitor_api
+
+    monitor_api.update_temporal_prediction("camera-0", {
+        "camera_id": "camera-0",
+        "ready": True,
+        "action": "pick_up",
+        "confidence": 0.88,
+    })
+
+    resp = client.get(
+        "/api/monitor/detection/temporal?camera_id=camera-0",
+        headers=auth_headers,
+    )
+
+    assert resp.status_code == 200
+    predictions = resp.json()["predictions"]
+    assert predictions[0]["action"] == "pick_up"
+
+
 # --- Alert Config API ---
 
 def test_alert_rules_empty(client, auth_headers):
