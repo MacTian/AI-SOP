@@ -1,15 +1,13 @@
 """LSTM model training with simulated data."""
 
+from __future__ import annotations
+
 import logging
 import time
 from pathlib import Path
 
 import numpy as np
-import torch
-import torch.nn as nn
-from torch.utils.data import DataLoader, TensorDataset
 
-from backend.inference.lstm_classifier import StepLSTM, save_model
 from backend.inference.mock_data import generate_training_data
 from backend.inference.feature_fusion import FUSED_FEATURE_SIZE
 
@@ -67,6 +65,14 @@ class LstmTrainer:
         start_time = time.time()
 
         try:
+            # Imported lazily so ONNX-only deployments never need torch;
+            # a missing runtime still returns a structured failure.
+            import torch
+            import torch.nn as nn
+            from torch.utils.data import DataLoader, TensorDataset
+
+            from backend.inference.lstm_classifier import StepLSTM, save_model
+
             # Generate training data
             logger.info(f"Generating synthetic data: {self.num_classes} classes, 100 samples each")
             X, y, lengths = generate_training_data(

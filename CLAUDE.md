@@ -30,6 +30,9 @@ python -m pytest tests/test_api.py -v
 
 # 运行单个测试
 python -m pytest tests/test_state_machine.py::TestStateMachine::test_basic_transition -v
+
+# 导出 ONNX 模型（开发机，需 ultralytics）
+python scripts/export_onnx.py models/yolo26n.pt --output models/yolo26n.onnx
 ```
 
 ### Frontend
@@ -83,6 +86,12 @@ bash scripts/run_frontend.sh
 | `SOP_MODEL_PATH` | models/yolov8n.pt | YOLO 模型路径 |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | 检测置信度阈值 |
 | `SOP_INFERENCE_INTERVAL` | 0.5 | 推理间隔（秒） |
+| `SOP_INFERENCE_BACKEND` | torch | 检测后端：`torch` 或 `onnx` |
+| `SOP_ONNX_MODEL_PATH` | models/yolo26n.onnx | ONNX 模型路径 |
+| `SOP_ONNX_CLASS_NAMES_PATH` | "" | 类名 sidecar，默认 `<model>.names.json` |
+| `SOP_INFERENCE_PROVIDER` | CPUExecutionProvider | ONNX Runtime Provider |
+| `SOP_INFERENCE_DEVICE` | "" | Torch 设备（空白自动） |
+| `SOP_INFERENCE_STRICT` | false | 失败时抛错，不降级 mock |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | 确认步骤所需的连续命中帧数 |
 | `SOP_STRICT_ORDER` | false | 是否严格按顺序执行步骤 |
 | `SOP_ALERT_COOLDOWN` | 30 | 重复告警冷却时间（秒） |
@@ -136,7 +145,11 @@ backend/
 │   ├── multi_camera.py       # 多摄像头管理器
 │   └── preprocessor.py       # 图像预处理 (ROI, resize, JPEG)
 ├── inference/                 # AI 推理
+│   ├── types.py              # Detection/DetectionResult 契约
+│   ├── base.py               # DetectorBackend 协议 + 共享标注/mock
+│   ├── factory.py            # create_detector 后端工厂
 │   ├── detector.py           # YOLOv8 检测器 (含 mock 降级)
+│   ├── onnx_detector.py      # ONNX Runtime 检测器 (letterbox + NMS)
 │   ├── engine.py             # 采集→预处理→检测流水线
 │   ├── class_mapping.py      # SOP 语义名 → COCO 类别映射
 │   ├── hand_extractor.py     # MediaPipe 手部关键点提取
@@ -231,10 +244,12 @@ SOP 定义文件存放在 `sop_definitions/`，模板存放在 `sop_definitions/
 5. **多摄像头**: 每个摄像头独立采集+推理流水线，结果附带 camera ID 统一回调
 6. **特征融合**: YOLO 特征 (80类 × count+confidence = 160维) + MediaPipe 手部关键点 (126维) = 286维融合特征向量
 7. **双模交付**: FastAPI 同时服务 REST API 和构建后的 Vue SPA (catch-all 路由)
+8. **推理后端工厂**: `create_detector()` 按 `SOP_INFERENCE_BACKEND` 分派 torch/onnx；新增后端实现 `DetectorBackend` 协议即可，不侵入采集/规则链路
+9. **可选 PyTorch**: LSTM/temporal 的 torch 导入均为懒加载；未配置时序模型时应用启动不加载 torch，支持 ONNX-only 部署 (`requirements-onnx.txt`)
 
 ## Test Structure
 
-125 个测试，覆盖 12 个测试文件：
+231 个测试，覆盖 25 个测试文件：
 
 | 文件 | 数量 | 覆盖范围 |
 |------|------|----------|
@@ -249,6 +264,9 @@ SOP 定义文件存放在 `sop_definitions/`，模板存放在 `sop_definitions/
 | `test_lstm.py` | 13 | 手部提取、特征、LSTM、投票、训练 |
 | `test_multi_camera.py` | 9 | 设备解析、回调、错误处理 |
 | `test_training.py` | 14 | 会话、分析器、步骤元数据 |
+| `test_detector_factory.py` | 6 | 后端工厂分派、协议一致性 |
+| `test_onnx_detector.py` | 12 | 解码、letterbox、NMS、严格模式、mock 降级 |
+| `test_torch_optional.py` | 2 | 无 torch 启动验证 |
 
 测试夹具定义在 `tests/conftest.py` (TestClient, auth_headers, sample_sop_data)。
 

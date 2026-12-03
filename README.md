@@ -63,6 +63,7 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 - **Per-Camera Runtime Isolation** — Each camera owns its detector, SOP state, alerts, screenshots, records, and WebSocket events
 - **Explicit Camera/SOP Bindings** — Persist which SOP runs on each camera instead of starting every SOP everywhere
 - **RTSP Reconnect Supervision** — Interrupted streams reopen with bounded exponential backoff
+- **ONNX Runtime Backend** — Ship without PyTorch: `SOP_INFERENCE_BACKEND=onnx` runs an ultralytics-exported model through onnxruntime, with strict mode refusing silent mock fallback
 - **SOP Lifecycle Control** — Start and stop SOP instances from the API or dashboard
 - **SOP State Machine** — Tracks progress, strict ordering, hit-frame confirmation, and terminal timeout transitions
 - **Timeout Supervisor** — Background sweep creates timeout events, alerts, records, and WebSocket updates
@@ -235,7 +236,11 @@ sop-monitor/
 │   │   ├── multi_camera.py         # Multi-camera manager
 │   │   └── preprocessor.py         # Image preprocessing (resize, ROI, JPEG)
 │   ├── inference/
+│   │   ├── types.py                # Detection/DetectionResult contracts
+│   │   ├── base.py                 # DetectorBackend protocol + shared annotation
+│   │   ├── factory.py              # Backend factory (torch/onnx)
 │   │   ├── detector.py             # YOLO26 detector (YOLOv8 compatible, with mock fallback)
+│   │   ├── onnx_detector.py        # ONNX Runtime detector (letterbox + NMS)
 │   │   ├── engine.py               # Inference engine (capture→preprocess→detect→annotate)
 │   │   ├── hand_extractor.py       # MediaPipe hand landmark extraction
 │   │   ├── feature_fusion.py       # YOLO + hand feature fusion
@@ -460,6 +465,12 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_MODEL_PATH` | models/yolo26n.pt | YOLO model path |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | Detection confidence threshold |
 | `SOP_INFERENCE_INTERVAL` | 0.5 | Inference interval (seconds) |
+| `SOP_INFERENCE_BACKEND` | torch | Detector runtime: `torch` or `onnx` |
+| `SOP_ONNX_MODEL_PATH` | models/yolo26n.onnx | ONNX detector model path |
+| `SOP_ONNX_CLASS_NAMES_PATH` | "" | Class-name sidecar (defaults to `<model>.names.json`) |
+| `SOP_INFERENCE_PROVIDER` | CPUExecutionProvider | ONNX Runtime provider |
+| `SOP_INFERENCE_DEVICE` | "" | Torch device (e.g. `cpu`, `cuda:0`); blank = auto |
+| `SOP_INFERENCE_STRICT` | false | Raise instead of silently falling back to mock |
 | `SOP_LSTM_MODEL_PATH` | backend/inference/models/lstm_step_classifier.pt | Temporal model path |
 | `SOP_LSTM_MIN_CONFIDENCE` | 0.5 | Minimum temporal-model action confidence |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | Default hit-frame confirmation count |
@@ -513,8 +524,36 @@ python3 scripts/benchmark.py sample.mp4 \
   --output benchmark.json
 ```
 
-The JSON result includes processed FPS, wall time, detection totals, and
-latency mean/p50/p95/max.
+The JSON result includes processed FPS, wall time, detection totals,
+latency mean/p50/p95/max, and a `runtime` block identifying the backend,
+provider, and device so PyTorch and ONNX reports are directly comparable.
+
+### ONNX Deployment (no PyTorch)
+
+Export a model and its class-name sidecar:
+
+```bash
+python3 scripts/export_onnx.py models/yolo26n.pt --output models/yolo26n.onnx
+```
+
+Install the ONNX-only dependency set and switch the backend:
+
+```bash
+pip install -r requirements-onnx.txt
+export SOP_INFERENCE_BACKEND=onnx
+export SOP_INFERENCE_STRICT=true   # optional: fail instead of mock fallback
+```
+
+Benchmark both runtimes on the same video:
+
+```bash
+python3 scripts/benchmark.py sample.mp4 --backend torch --output torch.json
+python3 scripts/benchmark.py sample.mp4 --backend onnx --output onnx.json
+```
+
+Hand-landmark gestures, LSTM training, and the temporal model require
+`requirements.txt` (PyTorch). When no temporal model is configured, the app
+starts without importing torch.
 
 ## Default Account
 

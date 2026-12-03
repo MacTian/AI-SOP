@@ -63,6 +63,7 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 - **摄像头级运行隔离** — 每路摄像头拥有独立 Detector、SOP 状态、告警、截图、记录和 WebSocket 事件
 - **显式摄像头/SOP 绑定** — 持久化每路摄像头运行哪个 SOP，不再向所有摄像头启动所有 SOP
 - **RTSP 重连监督** — 断流后按有上限的指数退避自动重新打开
+- **ONNX Runtime 推理后端** — 无需 PyTorch 即可部署：`SOP_INFERENCE_BACKEND=onnx` 通过 onnxruntime 运行 ultralytics 导出的模型，严格模式拒绝静默降级 mock
 - **SOP 生命周期控制** — 可从 API 或 Dashboard 启动、停止 SOP 实例
 - **SOP 状态机** — 跟踪步骤进度、严格顺序、命中帧确认和终态超时流转
 - **超时监督** — 后台扫描并生成超时事件、告警、记录和 WebSocket 更新
@@ -226,7 +227,11 @@ sop-monitor/
 │   │   ├── multi_camera.py         # 多摄像头管理器
 │   │   └── preprocessor.py         # 图像预处理（resize, ROI, JPEG）
 │   ├── inference/
+│   │   ├── types.py                # Detection/DetectionResult 契约
+│   │   ├── base.py                 # DetectorBackend 协议 + 共享标注逻辑
+│   │   ├── factory.py              # 推理后端工厂（torch/onnx）
 │   │   ├── detector.py             # YOLO26 检测器（兼容 YOLOv8，支持 mock fallback）
+│   │   ├── onnx_detector.py        # ONNX Runtime 检测器（letterbox + NMS）
 │   │   ├── engine.py               # 推理引擎（采集→预处理→检测→标注）
 │   │   ├── hand_extractor.py       # MediaPipe 手部关键点提取
 │   │   ├── feature_fusion.py       # YOLO + 手部特征融合
@@ -450,6 +455,12 @@ steps:
 | `SOP_MODEL_PATH` | models/yolo26n.pt | YOLO 模型路径 |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | 检测置信度阈值 |
 | `SOP_INFERENCE_INTERVAL` | 0.5 | 推理间隔（秒） |
+| `SOP_INFERENCE_BACKEND` | torch | 检测器运行时：`torch` 或 `onnx` |
+| `SOP_ONNX_MODEL_PATH` | models/yolo26n.onnx | ONNX 检测模型路径 |
+| `SOP_ONNX_CLASS_NAMES_PATH` | "" | 类名 sidecar（默认 `<model>.names.json`） |
+| `SOP_INFERENCE_PROVIDER` | CPUExecutionProvider | ONNX Runtime Provider |
+| `SOP_INFERENCE_DEVICE` | "" | Torch 设备（如 `cpu`、`cuda:0`），留空自动选择 |
+| `SOP_INFERENCE_STRICT` | false | 失败时抛错，而非静默降级 mock |
 | `SOP_LSTM_MODEL_PATH` | backend/inference/models/lstm_step_classifier.pt | 时序模型路径 |
 | `SOP_LSTM_MIN_CONFIDENCE` | 0.5 | 时序动作最低置信度 |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | 默认命中帧确认数 |
@@ -500,7 +511,34 @@ python3 scripts/benchmark.py sample.mp4 \
   --output benchmark.json
 ```
 
-输出 JSON 包含处理 FPS、实际耗时、检测总数和延迟 mean/p50/p95/max。
+输出 JSON 包含处理 FPS、实际耗时、检测总数、延迟 mean/p50/p95/max，以及
+`runtime` 块（后端、Provider、设备），便于直接对比 PyTorch 与 ONNX 报告。
+
+### ONNX 部署（无需 PyTorch）
+
+导出模型与类名 sidecar：
+
+```bash
+python3 scripts/export_onnx.py models/yolo26n.pt --output models/yolo26n.onnx
+```
+
+安装 ONNX 专用依赖并切换后端：
+
+```bash
+pip install -r requirements-onnx.txt
+export SOP_INFERENCE_BACKEND=onnx
+export SOP_INFERENCE_STRICT=true   # 可选：失败时抛错而非降级 mock
+```
+
+用同一视频对比两种运行时：
+
+```bash
+python3 scripts/benchmark.py sample.mp4 --backend torch --output torch.json
+python3 scripts/benchmark.py sample.mp4 --backend onnx --output onnx.json
+```
+
+手部关键点手势、LSTM 训练与时序模型需要 `requirements.txt`（PyTorch）。
+未配置时序模型时，应用启动不会导入 torch。
 
 ## 默认账户
 

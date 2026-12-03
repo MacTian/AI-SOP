@@ -30,6 +30,14 @@ class Settings(BaseSettings):
     model_path: str = str(Path(__file__).parent.parent / "models" / "yolo26n.pt")
     confidence_threshold: float = 0.5
     inference_interval: float = 0.5  # seconds between inferences
+    inference_backend: str = "torch"  # torch or onnx
+    onnx_model_path: str = str(
+        Path(__file__).parent.parent / "models" / "yolo26n.onnx"
+    )
+    onnx_class_names_path: str = ""  # defaults to <onnx_model_path>.names.json
+    inference_provider: str = "CPUExecutionProvider"
+    inference_device: str = ""  # torch device, e.g. "cpu", "cuda:0"; blank = auto
+    inference_strict: bool = False  # fail instead of silently falling back to mock
     lstm_model_path: str = str(
         Path(__file__).parent / "inference" / "models" /
         "lstm_step_classifier.pt"

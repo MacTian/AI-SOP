@@ -4,6 +4,18 @@
 
 ### Added
 
+- ONNX Runtime detector backend (`SOP_INFERENCE_BACKEND=onnx`) with
+  letterbox preprocessing, raw/end-to-end output decoding, per-class NMS,
+  class-name sidecars, and provider selection.
+- `DetectorBackend` protocol and `create_detector()` factory so torch and ONNX
+  runtimes are interchangeable across single/multi-camera and benchmark paths.
+- `SOP_INFERENCE_STRICT` mode that fails instead of silently falling back to
+  mock when the requested backend or model is unavailable.
+- ONNX export script (`scripts/export_onnx.py`) and ONNX-only dependency set
+  (`requirements-onnx.txt`); PyTorch/LSTM imports are now lazy, so the app
+  starts without torch when no temporal model is configured.
+- Benchmark CLI `--backend/--provider/--device` flags and a `runtime` block in
+  reports for direct PyTorch vs ONNX comparison.
 - Persistent camera/SOP bindings with authenticated CRUD APIs.
 - Automatic RTSP/device reconnect with bounded exponential backoff.
 - Live per-camera temporal-model runtime and `expected_actions` SOP rules.

@@ -1,7 +1,23 @@
 """Tests for detector module."""
 
+import builtins
+from types import SimpleNamespace
+
 import numpy as np
+import pytest
+
 from backend.inference.detector import Detector, Detection, DetectionResult
+
+
+def _torch_config(**overrides) -> SimpleNamespace:
+    values = {
+        "model_path": "/nonexistent/yolo.pt",
+        "confidence_threshold": 0.5,
+        "inference_strict": False,
+        "inference_device": "",
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
 
 
 def test_detector_mock_mode():
@@ -52,3 +68,48 @@ def test_detector_get_color():
     color2 = detector._get_color(1)
     assert color1 != color2
     assert len(color1) == 3
+
+
+def _block_ultralytics(monkeypatch):
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "ultralytics":
+            raise ImportError("ultralytics blocked")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+
+
+def test_detector_strict_mode_raises_when_backend_unavailable(monkeypatch):
+    _block_ultralytics(monkeypatch)
+    detector = Detector(config=_torch_config(inference_strict=True))
+
+    with pytest.raises(RuntimeError, match="ultralytics"):
+        detector.load_model()
+
+
+def test_detector_non_strict_falls_back_to_mock(monkeypatch):
+    _block_ultralytics(monkeypatch)
+    detector = Detector(config=_torch_config(inference_strict=False))
+    detector.load_model()
+
+    assert detector.is_mock is True
+
+
+def test_detector_passes_configured_device():
+    captured = {}
+
+    def fake_model(frame, **kwargs):
+        captured.update(kwargs)
+        return []
+
+    detector = Detector(config=_torch_config(inference_device="cpu"))
+    detector._model = fake_model
+    detector._is_mock = False
+
+    detector.detect(np.zeros((64, 64, 3), dtype=np.uint8))
+
+    assert captured["device"] == "cpu"
+    assert captured["conf"] == 0.5
+    assert captured["verbose"] is False

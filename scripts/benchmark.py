@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 from backend.camera.preprocessor import ImagePreprocessor  # noqa: E402
 from backend.config import settings  # noqa: E402
 from backend.evaluation.benchmark import benchmark_video  # noqa: E402
-from backend.inference.detector import Detector  # noqa: E402
+from backend.inference.factory import create_detector  # noqa: E402
 
 
 def parse_args() -> argparse.Namespace:
@@ -24,8 +24,24 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("video", help="Video file path")
     parser.add_argument(
         "--model",
-        default=settings.model_path,
-        help="YOLO model path",
+        default=None,
+        help="Model path (default: the configured backend path)",
+    )
+    parser.add_argument(
+        "--backend",
+        choices=["torch", "onnx"],
+        default=settings.inference_backend,
+        help="Detector runtime to benchmark",
+    )
+    parser.add_argument(
+        "--provider",
+        default=settings.inference_provider,
+        help="ONNX Runtime provider, e.g. CPUExecutionProvider",
+    )
+    parser.add_argument(
+        "--device",
+        default=settings.inference_device,
+        help="Torch device, e.g. cpu or cuda:0",
     )
     parser.add_argument("--sample-fps", type=float, default=2.0)
     parser.add_argument("--max-frames", type=int, default=500)
@@ -35,14 +51,34 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    detector = Detector()
-    detector.load_model(args.model)
+    config = settings.model_copy(update={
+        "inference_backend": args.backend,
+        "inference_provider": args.provider,
+        "inference_device": args.device,
+    })
+    detector = create_detector(config)
+    model_path = args.model or (
+        config.onnx_model_path if args.backend == "onnx"
+        else config.model_path
+    )
+    detector.load_model(model_path)
+
+    runtime = {
+        "backend": args.backend,
+        "model": str(model_path),
+    }
+    if args.backend == "onnx":
+        runtime["provider"] = args.provider
+    if args.device:
+        runtime["device"] = args.device
+
     result = benchmark_video(
         args.video,
         detector,
         sample_fps=args.sample_fps,
         max_frames=args.max_frames,
         preprocessor=ImagePreprocessor(),
+        runtime=runtime,
     )
     output = json.dumps(result, ensure_ascii=False, indent=2)
     if args.output:

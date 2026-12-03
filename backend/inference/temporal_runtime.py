@@ -9,8 +9,6 @@ from pathlib import Path
 
 import numpy as np
 
-from backend.inference.lstm_classifier import MultiScaleVoter, load_model
-
 logger = logging.getLogger(__name__)
 
 
@@ -44,6 +42,10 @@ class TemporalRuntime:
 
         if model_path and Path(model_path).exists():
             try:
+                # Imported lazily so deployments without torch (ONNX-only)
+                # can start when no temporal model is configured.
+                from backend.inference.lstm_classifier import load_model
+
                 self.model = load_model(model_path)
                 metadata = getattr(self.model, "metadata", {}) or {}
                 self.class_names = (
@@ -67,6 +69,8 @@ class TemporalRuntime:
             if self._voter_factory:
                 voter = self._voter_factory()
             elif self.model is not None:
+                from backend.inference.lstm_classifier import MultiScaleVoter
+
                 voter = MultiScaleVoter(
                     self.model,
                     window_sizes=self.window_sizes,

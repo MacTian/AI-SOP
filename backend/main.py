@@ -15,7 +15,7 @@ from backend.config import settings
 from backend.camera.capture import CameraCapture
 from backend.camera.multi_camera import MultiCameraManager
 from backend.camera.preprocessor import ImagePreprocessor
-from backend.inference.detector import Detector
+from backend.inference.factory import create_detector
 from backend.inference.engine import InferenceEngine
 from backend.extractor.rule_engine import RuleEngine
 from backend.extractor.event import SopEvent
@@ -261,7 +261,7 @@ async def lifespan(app: FastAPI):
 
     # Initialize components
     camera = CameraCapture()
-    detector = Detector()
+    detector = create_detector()
     inference_engine = InferenceEngine(camera, detector)
     state_machine = StateMachineEngine(strict_order=settings.strict_order)
     alert_manager = AlertManager()
