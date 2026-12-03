@@ -80,8 +80,11 @@ bash scripts/run_frontend.sh
 
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
-| `SOP_CAMERA_DEVICE` | 0 | 摄像头设备索引 |
-| `SOP_CAMERA_DEVICES` | "" | 多摄像头设备ID（逗号分隔） |
+| `SOP_CAMERA_ENABLED` | true | 设为 false 时仅运行 API |
+| `SOP_CAMERA_DEVICE` | 0 | 摄像头设备索引、流地址或厂商 URI |
+| `SOP_CAMERA_DEVICES` | "" | 多摄像头源（逗号分隔） |
+| `SOP_CAMERA_RTSP_TRANSPORT` | "" | RTSP 传输：tcp/udp/空 |
+| `SOP_CAMERA_RTSP_OPEN_TIMEOUT_SECONDS` | 10 | RTSP 打开/读取超时 |
 | `SOP_CAMERA_FPS` | 15 | 采集帧率 |
 | `SOP_MODEL_PATH` | models/yolov8n.pt | YOLO 模型路径 |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | 检测置信度阈值 |
@@ -142,6 +145,7 @@ backend/
 │   └── training.py           # 训练会话 + LSTM 训练
 ├── camera/                    # 摄像头采集
 │   ├── capture.py            # OpenCV 线程化采集
+│   ├── presets.py            # 海康/大华/华睿 RTSP URL 预设
 │   ├── multi_camera.py       # 多摄像头管理器
 │   └── preprocessor.py       # 图像预处理 (ROI, resize, JPEG)
 ├── inference/                 # AI 推理

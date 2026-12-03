@@ -532,7 +532,12 @@ async def lifespan(app: FastAPI):
     )
 
     # Start camera(s)
-    if settings.camera_devices:
+    if not settings.camera_enabled:
+        logger.info(
+            "Camera disabled by configuration - running in API-only mode"
+        )
+        active_camera_ids = []
+    elif settings.camera_devices:
         # Multi-camera mode
         multi_camera = MultiCameraManager()
         video_api.set_multi_camera(multi_camera)

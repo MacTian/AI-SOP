@@ -58,7 +58,7 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 ## Features
 
 ### Core Capabilities
-- **Flexible Camera Sources** — USB device index, RTSP/HTTP stream URL, or local video file through `SOP_CAMERA_DEVICE`
+- **Flexible Camera Sources** — USB device index, RTSP/HTTP stream URL, local video file, or vendor URI presets (Hikvision/Dahua/Hikrobot) through `SOP_CAMERA_DEVICE`
 - **Real-time Video Stream** — MJPEG camera feed with YOLO detection overlays and authenticated browser streaming
 - **Per-Camera Runtime Isolation** — Each camera owns its detector, SOP state, alerts, screenshots, records, and WebSocket events
 - **Explicit Camera/SOP Bindings** — Persist which SOP runs on each camera instead of starting every SOP everywhere
@@ -457,7 +457,10 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `SOP_CAMERA_DEVICE` | 0 | Local camera index, RTSP/HTTP stream URL, or video file path |
-| `SOP_CAMERA_DEVICES` | "" | Multi-camera sources (comma-separated device indices or stream URLs) |
+| `SOP_CAMERA_DEVICES` | "" | Multi-camera sources (comma-separated device indices, stream URLs, or vendor URIs) |
+| `SOP_CAMERA_ENABLED` | true | Set `false` to run API-only without touching camera devices |
+| `SOP_CAMERA_RTSP_TRANSPORT` | "" | RTSP transport: `tcp`, `udp`, or blank for ffmpeg default |
+| `SOP_CAMERA_RTSP_OPEN_TIMEOUT_SECONDS` | 10 | RTSP open/read timeout applied through ffmpeg |
 | `SOP_CAMERA_FPS` | 15 | Capture frame rate |
 | `SOP_CAMERA_READ_FAILURES_BEFORE_RECONNECT` | 10 | Consecutive reads before reconnect |
 | `SOP_CAMERA_RECONNECT_INITIAL_SECONDS` | 1 | Initial reconnect delay |
@@ -507,6 +510,27 @@ alert management, detector, SOP management, training, LSTM classification,
 camera/SOP bindings, RTSP reconnect, live temporal inference, per-camera
 isolation, runtime metrics, async event sinks, dead-letter replay, JWT auth,
 WebSocket transport, security regressions, and API endpoints.
+
+### Vendor RTSP Presets
+
+Instead of a raw RTSP URL, use a vendor URI:
+
+| Vendor | URI example |
+|--------|-------------|
+| Hikvision | `hikvision://user:pass@host:554/1/main` |
+| Dahua | `dahua://user:pass@host/1/sub` |
+| Hikrobot | `hikrobot://user:pass@host/1/main` |
+
+The path is `/channel[/profile]`; the profile is `main` (default) or `sub`.
+Hikvision/Hikrobot expand to `/Streaming/Channels/{channel}0{1|2}`; Dahua
+expands to `/cam/realmonitor?channel={channel}&subtype={0|1}`. Credentials
+are redacted from logs and API labels. Set `SOP_CAMERA_RTSP_TRANSPORT=tcp`
+(recommended on factory networks) and
+`SOP_CAMERA_RTSP_OPEN_TIMEOUT_SECONDS` to bound stream opens. Vendor URIs
+also work in `SOP_CAMERA_DEVICES`, e.g. `0,hikvision://user:pass@host/1/sub`.
+
+Hikrobot models vary by firmware; the default path is Hikvision-compatible
+and should be verified against the actual camera before deployment.
 
 ## Runtime Metrics and Benchmark
 

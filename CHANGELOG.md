@@ -4,6 +4,11 @@
 
 ### Added
 
+- Vendor RTSP URI presets for Hikvision, Dahua, and Hikrobot, including
+  channel/profile mapping, credential encoding, and redacted labels.
+- Explicit `SOP_CAMERA_ENABLED`, `SOP_CAMERA_RTSP_TRANSPORT`, and
+  `SOP_CAMERA_RTSP_OPEN_TIMEOUT_SECONDS` controls for field deployments and
+  deterministic CI runs.
 - ONNX Runtime detector backend (`SOP_INFERENCE_BACKEND=onnx`) with
   letterbox preprocessing, raw/end-to-end output decoding, per-class NMS,
   class-name sidecars, and provider selection.

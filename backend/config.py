@@ -17,8 +17,11 @@ class Settings(BaseSettings):
     debug: bool = True
 
     # Camera
+    camera_enabled: bool = True
     camera_device: int | str = 0
     camera_devices: str = ""  # comma-separated device IDs for multi-camera, e.g. "0,1,2"
+    camera_rtsp_transport: str = ""  # "", "tcp", or "udp"
+    camera_rtsp_open_timeout_seconds: float = 10.0
     camera_fps: int = 15
     camera_width: int = 640
     camera_height: int = 480
@@ -88,6 +91,20 @@ class Settings(BaseSettings):
     dead_letter_path: str = str(
         Path(__file__).parent.parent / "dead_letters.jsonl"
     )
+
+    @field_validator("camera_rtsp_transport", mode="before")
+    @classmethod
+    def normalize_rtsp_transport(cls, value):
+        """Accept only ffmpeg RTSP transports; blank/auto disables the option."""
+        if isinstance(value, str):
+            value = value.strip().lower()
+            if value in {"", "auto", "none"}:
+                return ""
+            if value not in {"tcp", "udp"}:
+                raise ValueError(
+                    "camera_rtsp_transport must be '', 'tcp', or 'udp'"
+                )
+        return value
 
     @field_validator("camera_device", mode="before")
     @classmethod

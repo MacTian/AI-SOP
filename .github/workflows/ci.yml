@@ -19,6 +19,7 @@ jobs:
           python -m pip install -r requirements.txt pytest httpx
       - name: Run backend tests
         env:
+          SOP_CAMERA_ENABLED: "false"
           SOP_CAMERA_DEVICE: "0"
           SOP_CAMERA_DEVICES: ""
         run: python -m pytest tests/ -q

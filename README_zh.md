@@ -58,7 +58,7 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 ## 功能特性
 
 ### 核心能力
-- **灵活摄像头源** — 通过 `SOP_CAMERA_DEVICE` 支持 USB 编号、RTSP/HTTP 地址或本地视频文件
+- **灵活摄像头源** — 通过 `SOP_CAMERA_DEVICE` 支持 USB 编号、RTSP/HTTP 地址、本地视频文件或厂商 URI 预设（海康/大华/华睿）
 - **实时视频流** — MJPEG 摄像头画面，叠加 YOLO 检测框，并支持浏览器认证流
 - **摄像头级运行隔离** — 每路摄像头拥有独立 Detector、SOP 状态、告警、截图、记录和 WebSocket 事件
 - **显式摄像头/SOP 绑定** — 持久化每路摄像头运行哪个 SOP，不再向所有摄像头启动所有 SOP
@@ -447,7 +447,10 @@ steps:
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
 | `SOP_CAMERA_DEVICE` | 0 | 本地摄像头编号、RTSP/HTTP 视频流地址或视频文件路径 |
-| `SOP_CAMERA_DEVICES` | "" | 多摄像头源（逗号分隔的设备编号或视频流地址） |
+| `SOP_CAMERA_DEVICES` | "" | 多摄像头源（逗号分隔的设备编号、视频流地址或厂商 URI） |
+| `SOP_CAMERA_ENABLED` | true | 设为 `false` 时仅运行 API，不访问摄像头设备 |
+| `SOP_CAMERA_RTSP_TRANSPORT` | "" | RTSP 传输方式：`tcp`、`udp`，留空使用 ffmpeg 默认 |
+| `SOP_CAMERA_RTSP_OPEN_TIMEOUT_SECONDS` | 10 | 通过 ffmpeg 生效的 RTSP 打开/读取超时 |
 | `SOP_CAMERA_FPS` | 15 | 采集帧率 |
 | `SOP_CAMERA_READ_FAILURES_BEFORE_RECONNECT` | 10 | 触发重连前的连续读取失败次数 |
 | `SOP_CAMERA_RECONNECT_INITIAL_SECONDS` | 1 | 初始重连延迟 |
@@ -495,6 +498,26 @@ python3 -m pytest -q
 并发安全告警管理、规则引擎、检测器、SOP 管理、训练功能、LSTM 分类器、
 摄像头/SOP 绑定、RTSP 重连、实时时序推理、摄像头级隔离、运行指标、
 异步事件 Sink、死信重放、JWT 认证、WebSocket 传输、安全回归和全部 API 端点。
+
+### 厂商 RTSP 预设
+
+除原始 RTSP 地址外，可直接使用厂商 URI：
+
+| 厂商 | URI 示例 |
+|------|----------|
+| 海康 | `hikvision://user:pass@host:554/1/main` |
+| 大华 | `dahua://user:pass@host/1/sub` |
+| 华睿 | `hikrobot://user:pass@host/1/main` |
+
+路径格式为 `/channel[/profile]`，profile 为 `main`（默认）或 `sub`。
+海康/华睿展开为 `/Streaming/Channels/{channel}0{1|2}`；大华展开为
+`/cam/realmonitor?channel={channel}&subtype={0|1}`。凭据不会出现在日志和
+API 标签中。建议在工厂网络设置 `SOP_CAMERA_RTSP_TRANSPORT=tcp`，并用
+`SOP_CAMERA_RTSP_OPEN_TIMEOUT_SECONDS` 限制打开耗时。厂商 URI 同样可用于
+`SOP_CAMERA_DEVICES`，例如 `0,hikvision://user:pass@host/1/sub`。
+
+华睿不同型号/固件的 RTSP 路径可能不同，默认按海康 OEM 路径生成，
+部署前需用实际设备验证。
 
 ## 运行指标与基准测试
 

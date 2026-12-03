@@ -1,5 +1,6 @@
 """Camera capture thread using OpenCV."""
 
+import os
 import threading
 import time
 import logging
@@ -12,6 +13,26 @@ from backend.camera.source import CameraSource
 from backend.observability.metrics import metrics
 
 logger = logging.getLogger(__name__)
+
+
+def build_ffmpeg_capture_options(
+    transport: str, timeout_seconds: float
+) -> str:
+    """Build an ``OPENCV_FFMPEG_CAPTURE_OPTIONS`` value for RTSP streams."""
+    parts: list[str] = []
+
+    transport = (transport or "").strip().lower()
+    if transport in {"tcp", "udp"}:
+        parts.append(f"rtsp_transport;{transport}")
+
+    if timeout_seconds and timeout_seconds > 0:
+        microseconds = int(timeout_seconds * 1_000_000)
+        parts.extend([
+            f"stimeout;{microseconds}",
+            f"rw_timeout;{microseconds}",
+        ])
+
+    return "|".join(parts)
 
 
 class CameraCapture:
@@ -38,6 +59,12 @@ class CameraCapture:
 
     def start(self) -> bool:
         """Open camera and start capture thread."""
+        if not getattr(settings, "camera_enabled", True):
+            logger.info(
+                "Camera disabled by configuration (SOP_CAMERA_ENABLED=false)"
+            )
+            return False
+
         if self._running:
             logger.warning("Camera capture already running")
             return True
@@ -79,6 +106,7 @@ class CameraCapture:
         return self._reconnecting
 
     def _open_capture(self):
+        self._configure_ffmpeg_options()
         capture = cv2.VideoCapture(self.source.open_value)
         if not capture.isOpened():
             metrics.record_reconnect(self.source.label)
@@ -94,6 +122,26 @@ class CameraCapture:
             capture.set(cv2.CAP_PROP_FRAME_HEIGHT, settings.camera_height)
             capture.set(cv2.CAP_PROP_FPS, settings.camera_fps)
         return capture
+
+    def _configure_ffmpeg_options(self):
+        """Apply the configured RTSP transport/timeout to OpenCV's backend.
+
+        ``OPENCV_FFMPEG_CAPTURE_OPTIONS`` is process-global, so the last
+        configured value applies to subsequently opened RTSP captures.
+        """
+        if self.source.kind != "stream":
+            return
+        if not str(self.source.open_value).lower().startswith(
+            ("rtsp://", "rtsps://")
+        ):
+            return
+
+        options = build_ffmpeg_capture_options(
+            getattr(settings, "camera_rtsp_transport", ""),
+            getattr(settings, "camera_rtsp_open_timeout_seconds", 0.0),
+        )
+        if options:
+            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = options
 
     def _reconnect(self) -> bool:
         """Reopen a stream/device with bounded exponential backoff."""
