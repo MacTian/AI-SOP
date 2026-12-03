@@ -41,7 +41,7 @@ class OnnxDetector(BaseDetector):
 
     def load_model(self, model_path: str | None = None):
         """Load the ONNX model. Strict mode raises instead of falling back."""
-        path = Path(model_path or self._config.onnx_model_path)
+        path = Path(model_path or self._default_model_path())
 
         if not path.exists():
             message = f"ONNX model not found: {path}"
@@ -67,20 +67,7 @@ class OnnxDetector(BaseDetector):
             self._init_mock()
             return
 
-        requested_provider = self._config.inference_provider
-        if requested_provider:
-            active_providers = [
-                str(provider) for provider in self._session.get_providers()
-            ]
-            if requested_provider not in active_providers:
-                message = (
-                    f"ONNX provider {requested_provider} is not available "
-                    f"(active: {', '.join(active_providers)})"
-                )
-                if self._config.inference_strict:
-                    raise RuntimeError(message)
-                logger.warning(f"{message}, continuing with active provider")
-
+        self._check_provider()
         self._configure_input()
         self._class_names = self._load_class_names(path)
         self._is_mock = False
@@ -88,6 +75,9 @@ class OnnxDetector(BaseDetector):
             f"ONNX model loaded: {len(self._class_names)} classes from {path} "
             f"(provider={self._config.inference_provider})"
         )
+
+    def _default_model_path(self) -> str:
+        return self._config.onnx_model_path
 
     def _create_session(self, path: Path):
         providers = [self._config.inference_provider]
@@ -97,6 +87,26 @@ class OnnxDetector(BaseDetector):
         import onnxruntime as ort
 
         return ort.InferenceSession(str(path), providers=providers)
+
+    def _check_provider(self):
+        """Warn or fail when the requested runtime provider is inactive."""
+        requested_provider = self._config.inference_provider
+        if not requested_provider:
+            return
+
+        active_providers = [
+            str(provider) for provider in self._session.get_providers()
+        ]
+        if requested_provider in active_providers:
+            return
+
+        message = (
+            f"ONNX provider {requested_provider} is not available "
+            f"(active: {', '.join(active_providers)})"
+        )
+        if self._config.inference_strict:
+            raise RuntimeError(message)
+        logger.warning(f"{message}, continuing with active provider")
 
     def _configure_input(self):
         inputs = self._session.get_inputs()

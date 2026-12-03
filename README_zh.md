@@ -466,6 +466,8 @@ steps:
 | `SOP_INFERENCE_PROVIDER` | CPUExecutionProvider | ONNX Runtime Provider |
 | `SOP_INFERENCE_DEVICE` | "" | Torch 设备（如 `cpu`、`cuda:0`），留空自动选择 |
 | `SOP_INFERENCE_STRICT` | false | 失败时抛错，而非静默降级 mock |
+| `SOP_RKNN_MODEL_PATH` | models/yolo26n.rknn | RKNN 模型路径（RK3588） |
+| `SOP_TENSORRT_ENGINE_PATH` | models/yolo26n.engine | TensorRT engine 路径（CUDA 主机） |
 | `SOP_LSTM_MODEL_PATH` | backend/inference/models/lstm_step_classifier.pt | 时序模型路径 |
 | `SOP_LSTM_MIN_CONFIDENCE` | 0.5 | 时序动作最低置信度 |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | 默认命中帧确认数 |
@@ -566,6 +568,13 @@ python3 scripts/benchmark.py sample.mp4 --backend onnx --output onnx.json
 
 手部关键点手势、LSTM 训练与时序模型需要 `requirements.txt`（PyTorch）。
 未配置时序模型时，应用启动不会导入 torch。
+
+### 边缘后端（RKNN / TensorRT）
+
+`SOP_INFERENCE_BACKEND=rknn` 与 `tensorrt` 通过同一检测器接口提供。RKNN 复用
+ONNX 的预处理/解码逻辑，通过 `rknnlite` 推理；TensorRT 目前是契约/骨架，
+需在 CUDA 主机实现 session 适配器。导出步骤与硬件验收清单见
+[边缘推理](docs/deployment/edge-rknn-tensorrt.md)。
 
 ## PLC / OPC UA / Modbus 桥接
 

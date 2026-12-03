@@ -27,4 +27,14 @@ def create_detector(config=None) -> DetectorBackend:
 
         return OnnxDetector(config=cfg)
 
+    if backend == "rknn":
+        from backend.inference.rknn_detector import RknnDetector
+
+        return RknnDetector(config=cfg)
+
+    if backend == "tensorrt":
+        from backend.inference.tensorrt_detector import TensorRtDetector
+
+        return TensorRtDetector(config=cfg)
+
     raise ValueError(f"Unsupported inference backend: {backend}")

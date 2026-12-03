@@ -38,6 +38,12 @@ class Settings(BaseSettings):
         Path(__file__).parent.parent / "models" / "yolo26n.onnx"
     )
     onnx_class_names_path: str = ""  # defaults to <onnx_model_path>.names.json
+    rknn_model_path: str = str(
+        Path(__file__).parent.parent / "models" / "yolo26n.rknn"
+    )
+    tensorrt_engine_path: str = str(
+        Path(__file__).parent.parent / "models" / "yolo26n.engine"
+    )
     inference_provider: str = "CPUExecutionProvider"
     inference_device: str = ""  # torch device, e.g. "cpu", "cuda:0"; blank = auto
     inference_strict: bool = False  # fail instead of silently falling back to mock
