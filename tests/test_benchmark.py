@@ -66,6 +66,25 @@ def test_benchmark_video_reports_latency_and_throughput(monkeypatch):
     assert result["throughput"]["processed_fps"] >= 0
 
 
+def test_build_suite_report_wraps_manifest_and_runs():
+    from backend.evaluation.benchmark import build_suite_report
+
+    report = build_suite_report(
+        {
+            "name": "edge-comparison",
+            "hardware": "RK3588",
+            "model_card": {"model": "yolo26n", "dataset": "line-a"},
+        },
+        [{"runtime": {"backend": "rknn"}, "latency_ms": {"p95": 12.0}}],
+    )
+
+    assert report["suite"] == "edge-comparison"
+    assert report["hardware"] == "RK3588"
+    assert report["model_card"]["dataset"] == "line-a"
+    assert report["runs"][0]["runtime"]["backend"] == "rknn"
+    assert report["generated_at"]
+
+
 def test_benchmark_video_includes_runtime_metadata(monkeypatch):
     from backend.evaluation import benchmark as benchmark_module
 

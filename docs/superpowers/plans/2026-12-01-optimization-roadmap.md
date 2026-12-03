@@ -55,6 +55,24 @@ Target: 2-3 months after P1.
 
 ---
 
+## Progress (2026-12-04)
+
+- P1-1 ONNX Runtime: done (why: factory + adapter + strict mode + torch-optional
+  deployment verified with onnxruntime).
+- P1-4 vendor presets: done (Hikvision/Dahua/Hikrobot URIs, RTSP controls).
+- P1-3 OPC UA/Modbus: done as an independent bridge with event_id idempotency
+  and ack storage; real PLC validation pending hardware.
+- P1-5 PostgreSQL/RBAC/audit: done for RBAC, audit hash chain, PG-compatible
+  engine, and CI smoke; Alembic and SQLite→PG data migration remain.
+- P1-2 RKNN/TensorRT: backend contracts and RKNN adapter skeleton; hardware
+  FPS/numerical acceptance pending devices.
+- P2-1 temporal abstraction: ONNX voter + factory done.
+- P2-2 benchmark suite: manifest runner + model-card report done; public
+  dataset evaluation pending.
+- P2-4 plugin SDK: documented contracts in `docs/plugin-sdk.md`.
+- P2-3 multi-site: deferred; design outline in
+  `2026-12-04-p2-multi-site-design.md` (needs tenancy/topology decisions).
+
 ## Execution Order
 
 1. P0-1 camera source abstraction.

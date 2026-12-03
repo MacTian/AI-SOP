@@ -566,6 +566,15 @@ python3 scripts/benchmark.py sample.mp4 --backend torch --output torch.json
 python3 scripts/benchmark.py sample.mp4 --backend onnx --output onnx.json
 ```
 
+也可以按 manifest 跑可复现套件（torch / ONNX / RKNN / TensorRT）：
+
+```bash
+python3 scripts/benchmark_suite.py benchmarks/suite.example.json \
+  --output edge-comparison.json
+```
+
+套件报告包含 model-card（模型、数据集、硬件），便于公开发布时说明测量条件。
+
 手部关键点手势、LSTM 训练与时序模型需要 `requirements.txt`（PyTorch）。
 未配置时序模型时，应用启动不会导入 torch。
 
@@ -712,6 +721,11 @@ SQLite 上通过触发器拒绝 `audit_events` 的 `UPDATE`/`DELETE`。PostgreSQ
 7. **双形态交付** — FastAPI 同时提供 REST API 和构建后的 Vue SPA（catch-all 路由）
 8. **运行监督** — 后台超时扫描生成终态事件，不阻塞摄像头推理
 9. **故障隔离集成** — Webhook/MQTT 投递失败只计入指标，不会传入监控主循环
+
+## 扩展
+
+检测后端、时序投票器、事件 Sink、摄像头 scheme 和 SOP 规则字段都是稳定契约。
+接口、注册点与兼容性规则见 [插件 SDK](docs/plugin-sdk.md)。
 
 ## 参与贡献
 

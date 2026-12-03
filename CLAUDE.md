@@ -167,6 +167,7 @@ backend/
 │   ├── feature_fusion.py     # YOLO + 手部特征融合
 │   ├── lstm_classifier.py    # StepLSTM 模型 + MultiScaleVoter
 │   ├── lstm_trainer.py       # LSTM 合成数据训练
+│   ├── temporal_backend.py   # 时序投票器协议 + ONNX 投票器 + 工厂
 │   └── mock_data.py          # 合成训练数据生成
 ├── extractor/                 # 事件提取
 │   ├── event.py              # SopEvent 数据类
@@ -265,7 +266,7 @@ SOP 定义文件存放在 `sop_definitions/`，模板存放在 `sop_definitions/
 
 ## Test Structure
 
-271 个测试（+1 个 PG 冒烟，CI 中启用），覆盖 31 个测试文件：
+282 个测试（+1 个 PG 冒烟，CI 中启用），覆盖 33 个测试文件：
 
 | 文件 | 数量 | 覆盖范围 |
 |------|------|----------|
@@ -289,6 +290,8 @@ SOP 定义文件存放在 `sop_definitions/`，模板存放在 `sop_definitions/
 | `test_camera_presets.py` | 12 | 厂商 URI、RTSP 选项、禁用开关 |
 | `test_rbac_audit.py` | 7 | 角色矩阵、用户管理、哈希链、追加式约束 |
 | `test_postgres_smoke.py` | 1 | PostgreSQL 启动/登录（CI opt-in） |
+| `test_edge_backends.py` | 6 | RKNN/TensorRT 分派、fake session、strict/mock |
+| `test_temporal_backend.py` | 4 | 时序协议、ONNX 投票器、工厂分派 |
 
 测试夹具定义在 `tests/conftest.py` (TestClient, auth_headers, sample_sop_data)。
 

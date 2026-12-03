@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import statistics
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import cv2
@@ -81,6 +82,22 @@ def benchmark_video(
             ),
         },
         "latency_ms": _latency_summary(latencies_ms),
+    }
+
+
+def build_suite_report(
+    manifest: dict,
+    runs: list[dict],
+    generated_at: datetime | None = None,
+) -> dict:
+    """Wrap per-run benchmark reports in a publishable suite report."""
+    moment = generated_at or datetime.now(timezone.utc)
+    return {
+        "suite": manifest.get("name", "suite"),
+        "hardware": manifest.get("hardware", ""),
+        "model_card": dict(manifest.get("model_card") or {}),
+        "generated_at": moment.isoformat(),
+        "runs": list(runs),
     }
 
 

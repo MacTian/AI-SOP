@@ -4,6 +4,13 @@
 
 ### Added
 
+- Interchangeable temporal voter contract with an ONNX multi-window voter
+  and a suffix-based factory (torch path preserved).
+- Benchmark suite runner (`scripts/benchmark_suite.py`) with a manifest and
+  model-card wrapper for publishable edge comparisons.
+- Plugin SDK documentation covering detector backends, temporal voters, event
+  sinks, camera schemes, and SOP rule extension points; multi-site design
+  outline recorded as deferred.
 - RKNN and TensorRT backend contracts behind `SOP_INFERENCE_BACKEND`; RKNN
   reuses the ONNX preprocessing/decoding over `rknnlite`, TensorRT ships as a
   CUDA-host skeleton. Edge deployment and hardware acceptance notes are in
