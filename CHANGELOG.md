@@ -4,6 +4,14 @@
 
 ### Added
 
+- Role-based access control (`admin`/`operator`/`viewer`), admin user
+  management, active-user enforcement on REST and WebSocket, and
+  `SOP_DATABASE_URL` support for PostgreSQL.
+- Append-only audit trail (`audit_events`) with before/after payloads, IP/UA,
+  SHA-256 hash-chain verification, and SQLite triggers rejecting updates and
+  deletes.
+- Opt-in PostgreSQL CI smoke test and an isolated temporary SQLite database
+  for the test suite.
 - Stable `event_id` on SOP events and envelopes so retries/replays are
   idempotent for downstream PLCs.
 - Integration acknowledgement contract: `integration_acks` storage plus

@@ -20,4 +20,7 @@ class OperationRecord(Base):
     confidence = Column(Float, default=0.0)
     details = Column(JSON, default=dict)
     screenshot_path = Column(String, nullable=True)
-    timestamp = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    timestamp = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+    )

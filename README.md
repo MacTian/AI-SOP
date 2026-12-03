@@ -70,6 +70,7 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 - **Hit Frame Confirmation** — Requires N consecutive frames of target detection to confirm step completion, preventing single-frame false triggers
 - **Rule Engine** — Configurable detection rules (object types, confidence thresholds, quantity requirements)
 - **Alert System** — Thread-safe multi-level alerts (info/warning/error/critical) with escalation, deduplication, and audio notifications
+- **RBAC and Audit** — `admin` / `operator` / `viewer` roles, admin user management, and an append-only audit trail with a SHA-256 hash chain
 
 ### Observability & Integration
 - **Runtime Metrics** — `GET /health` exposes uptime, camera count, inference throughput, per-camera latency, reconnects, and SOP event counts
@@ -484,6 +485,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_SECRET_KEY` | Auto-generated if unset | JWT signing key (set a stable random value in production) |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token expiration (minutes) |
 | `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | Default admin password |
+| `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | SQLAlchemy URL; PostgreSQL uses `postgresql+psycopg://user:pass@host/db` |
 | `SOP_BINDINGS_PATH` | sop_bindings.yaml | Persistent camera/SOP binding file |
 | `SOP_WEBHOOK_URL` | "" | Optional signed event webhook URL |
 | `SOP_WEBHOOK_SECRET` | "" | HMAC secret for webhook signatures |
@@ -623,6 +625,51 @@ the bridge deduplicates by `event_id`, tracks pending acks, and posts
 **Safety:** this bridge is not a safety-rated interlock. Validate tag
 mapping, ack semantics, and failure behavior for the specific plant before
 connecting any machine actuator.
+
+## Users, Roles, and Audit
+
+Three roles are enforced centrally:
+
+| Capability | viewer | operator | admin |
+|------------|--------|----------|-------|
+| Read dashboard, SOPs, history, stats | yes | yes | yes |
+| SOP create/delete, monitor control, training, labeling | no | yes | yes |
+| Alert rules, camera bindings, user management, audit | no | no | yes |
+
+Admin user management:
+
+```bash
+GET  /api/auth/users
+POST /api/auth/users              {"username": "...", "password": "...", "role": "viewer"}
+PATCH /api/auth/users/{id}        {"role": "operator", "is_active": true}
+```
+
+Deactivated users cannot log in, and existing tokens are rejected. WebSocket
+connections also re-check the user record.
+
+Every sensitive action (login, SOP/binding/alert-rule changes, user changes,
+acks, dead-letter operations) is written to `audit_events` with the actor,
+before/after payload, IP/user-agent, and a SHA-256 hash chain:
+
+```bash
+GET /api/audit/?action=sop.create&limit=50   # admin
+GET /api/audit/verify                        # {"valid": true}
+```
+
+On SQLite, triggers reject `UPDATE` and `DELETE` on `audit_events`. On
+PostgreSQL, run the application with a database role that only has
+`INSERT`/`SELECT` on this table (see deployment notes).
+
+### PostgreSQL
+
+Set `SOP_DATABASE_URL=postgresql+psycopg://user:pass@host:5432/sop` and
+install the dependencies from `requirements.txt`. The application creates
+missing tables at startup; for production, run schema changes as a separate
+reviewed migration step instead of relying on startup DDL.
+
+Multi-worker or multi-instance deployments must set a stable
+`SOP_SECRET_KEY`; otherwise each process generates its own key and tokens are
+rejected across workers.
 
 ## Default Account
 

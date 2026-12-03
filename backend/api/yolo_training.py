@@ -13,10 +13,10 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from backend.api.auth import get_current_user
+from backend.api.auth import enforce_access
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/training/yolo", tags=["YOLO Training"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api/training/yolo", tags=["YOLO Training"], dependencies=[Depends(enforce_access)])
 
 # Training state (thread-safe via lock)
 _train_lock = threading.Lock()

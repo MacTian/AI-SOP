@@ -49,7 +49,8 @@ from backend.api import alert_config as alert_config_api
 from backend.api import training as training_api
 from backend.api.video_analysis import router as video_analysis_router
 from backend.api import video_analysis as video_analysis_api
-from backend.api.auth import router as auth_router
+from backend.api.auth import router as auth_router, users_router
+from backend.api.audit import router as audit_router
 from backend.api.labeling import router as labeling_router
 from backend.api.yolo_training import router as yolo_training_router
 from backend.api.bindings import router as bindings_router
@@ -619,6 +620,8 @@ app.add_middleware(
 
 # Register routers
 app.include_router(auth_router)
+app.include_router(users_router)
+app.include_router(audit_router)
 app.include_router(ws_router)
 app.include_router(sop_router)
 app.include_router(monitor_api.router)

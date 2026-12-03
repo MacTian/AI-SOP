@@ -200,15 +200,15 @@
   - 首个 revision 固化现有 `users` / `operation_records`
   - `init_db` 改为部署期 `alembic upgrade head`；删除 `_run_migrations`
   - `create_all` 仅保留给临时测试库
-- [ ] 数据库可移植
+- [x] 数据库可移植
   - `database.py:8-11` 按 dialect 条件化 `connect_args`，增加 `pool_pre_ping`/池参数
   - `requirements.txt` 增加 `psycopg[binary]`（或 psycopg2-binary）
   - 沿用 `SOP_DATABASE_URL`，不改环境变量名
-- [ ] 时间语义统一
+- [x] 时间语义统一
   - 模型改 `DateTime(timezone=True)`，写入统一 `datetime.now(timezone.utc)`
   - 查询侧去掉 naive `utcnow()`（`api/stats.py:22,52`）
   - 可选：统计改用 PG `date_trunc`
-- [ ] 测试隔离
+- [x] 测试隔离
   - session 级 fixture 在 import `backend.main` 前设置临时 `SOP_DATABASE_URL`
   - `get_db` override + 事务回滚；每测试独立用户/token
   - 修复 `test_api.py:210-235` 直接 `SessionLocal`
@@ -217,24 +217,24 @@
 
 #### 5b 任务
 
-- [ ] 角色模型
+- [x] 角色模型
   - `admin` / `operator` / `viewer`（Enum 或校验约束）
   - `require_role(...)` 依赖，逐路由/逐方法挂载（不要只改 router 级）
   - viewer 仅 GET；operator 业务写；admin 用户/配置管理
   - 用户管理端点：创建/禁用/改角色/改密
   - WebSocket 认证回表校验（`api/ws.py:65-77`）
   - 文档强制多 worker 设置 `SOP_SECRET_KEY`
-- [ ] 审计
+- [x] 审计
   - `audit_events`：`actor`、`action`、`target`、`before/after`、IP/UA、`occurred_at`、`prev_hash`、`hash`
   - 覆盖登录、SOP/绑定/告警规则变更、训练、ack、用户管理
   - 与业务写同事务；哈希链校验函数
   - 数据库层：低权限角色（仅 INSERT/SELECT）或触发器拒绝 UPDATE/DELETE
   - 只读审计查询 API（admin）
-- [ ] 测试
+- [x] 测试
   - RBAC 矩阵：三种角色 × 读/业务写/管理端点
   - 审计哈希链校验、篡改检测
   - Alembic upgrade/downgrade smoke
-- [ ] 文档：PG 部署、安全模型、角色权限表、审计查询示例
+- [x] 文档：PG 部署、安全模型、角色权限表、审计查询示例
 
 **风险：**
 - 测试隔离是前置条件，先做 5a 再动 RBAC，否则回归噪音会掩盖 RBAC 问题。
@@ -242,7 +242,6 @@
 - SQLite → PG 数据搬迁需在真实数据上演练。
 
 ---
-
 ### M5 — P1-2 RKNN / TensorRT 适配器（硬件门控）
 
 **前置：** M1 的 `DetectorBackend` 工厂稳定；拿到 RK3588 或 NVIDIA GPU/Jetson 设备。

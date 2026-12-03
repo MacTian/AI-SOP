@@ -26,6 +26,39 @@ jobs:
       - name: Verify benchmark CLI
         run: python scripts/benchmark.py --help
 
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sop
+          POSTGRES_PASSWORD: sop
+          POSTGRES_DB: sop
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sop"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+      - name: Install minimal dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-onnx.txt pytest httpx
+      - name: PostgreSQL smoke test
+        env:
+          SOP_DATABASE_URL: postgresql+psycopg://sop:sop@localhost:5432/sop
+          SOP_CAMERA_ENABLED: "false"
+          SOP_RUN_POSTGRES_TESTS: "1"
+        run: python -m pytest tests/test_postgres_smoke.py -q
+
   frontend:
     runs-on: ubuntu-latest
     defaults:

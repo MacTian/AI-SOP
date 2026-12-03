@@ -55,6 +55,7 @@ def test_camera_capture_accepts_rtsp(monkeypatch):
         return FakeCapture()
 
     monkeypatch.setattr(capture.cv2, "VideoCapture", fake_video_capture)
+    monkeypatch.setattr(capture.settings, "camera_enabled", True)
     camera = capture.CameraCapture(device="rtsp://camera.local/live")
 
     assert camera.start() is True

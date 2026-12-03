@@ -29,8 +29,17 @@
 - 新增独立 `bridge/`：MQTT 订阅 → 状态码映射 → OPC UA/Modbus 写 tag → 轮询 ack → 回写；按 `event_id` 去重，支持 ack/超时。
 - 提供 `bridge/config.example.yaml`、独立依赖与 Dockerfile；compose 增加 `bridge` profile。
 - 验证：264 个测试通过；真实 PLC/OPC UA 联调仍需现场设备（已列为人工清单）。
+
+### M4 完成记录（2026-12-03/04）
+
+- RBAC：admin/operator/viewer 集中策略 `enforce_access`；用户管理端点；停用用户 REST/WS 均失效；最后管理员保护。
+- 审计：`audit_events` 追加式表 + SHA-256 哈希链；`GET /api/audit/` 与 `/verify`；SQLite 触发器拒绝 UPDATE/DELETE。
+- PostgreSQL：`SOP_DATABASE_URL` 条件化 engine（pool_pre_ping/池参数）、timezone-aware DateTime、psycopg 依赖、CI 增加 postgres:16 冒烟任务。
+- 测试隔离：conftest 在导入前指向临时 SQLite；CI 显式 `SOP_CAMERA_ENABLED=false`。
+- 验证：271 通过 + 1 个 PG 冒烟（CI opt-in）；本地以 `SOP_CAMERA_ENABLED=false` 复跑通过。
+- 待办：引入 Alembic 管理 schema；SQLite → PostgreSQL 一次性数据搬迁脚本。
 - [x] M3 — P1-3 OPC UA / Modbus TCP bridge ✅
-- [ ] M4 — P1-5 PostgreSQL + RBAC + 不可变审计
+- [x] M4 — P1-5 PostgreSQL + RBAC + 不可变审计 ✅（Alembic 与 PG 数据搬迁脚本待办）
 - [ ] M5 — P1-2 RKNN / TensorRT 适配器（硬件就绪后）
 
 ---

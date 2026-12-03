@@ -3,9 +3,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from backend.api.auth import get_current_user
+from backend.api.auth import enforce_access
 
-router = APIRouter(prefix="/api/training", tags=["Training"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api/training", tags=["Training"], dependencies=[Depends(enforce_access)])
 
 # Will be set by main.py
 _session = None

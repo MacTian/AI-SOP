@@ -72,6 +72,19 @@ async def websocket_endpoint(ws: WebSocket):
         if not username:
             await ws.close(code=4001, reason="Invalid token")
             return
+
+        # Re-check the database so deleted/disabled users lose WebSocket access.
+        from backend.models.database import SessionLocal
+        from backend.models.user import User
+
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter(User.username == username).first()
+            if user is None or not getattr(user, "is_active", True):
+                await ws.close(code=4001, reason="Invalid token")
+                return
+        finally:
+            db.close()
     except Exception:
         await ws.close(code=4001, reason="Invalid token")
         return

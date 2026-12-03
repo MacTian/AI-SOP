@@ -102,6 +102,7 @@ bash scripts/run_frontend.sh
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | JWT 过期时间 |
 | `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | 默认管理员密码 |
 | `SOP_INTEGRATION_ACK_TOKEN` | "" | ack API 的设备 token（可选） |
+| `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | 数据库连接串（PostgreSQL: `postgresql+psycopg://...`） |
 
 ## High-Level Architecture
 
@@ -178,6 +179,7 @@ backend/
 └── models/                    # 数据模型
     ├── database.py           # SQLite 初始化、迁移、种子数据
     ├── integration_ack.py    # 外部事件确认状态 (pending/acked/timeout)
+    ├── audit.py              # 追加式审计事件（哈希链）
     ├── record.py             # OperationRecord ORM
     └── user.py               # User ORM
 ```
@@ -254,10 +256,12 @@ SOP 定义文件存放在 `sop_definitions/`，模板存放在 `sop_definitions/
 9. **可选 PyTorch**: LSTM/temporal 的 torch 导入均为懒加载；未配置时序模型时应用启动不加载 torch，支持 ONNX-only 部署 (`requirements-onnx.txt`)
 10. **事件幂等**: `EventDispatcher.emit` 为首个 payload 分配 `event_id`，重试/重放保持不变；外部 ack 通过 `/api/integrations/acks` 回写
 11. **独立 PLC 桥接**: `bridge/` 消费 MQTT 事件，写 OPC UA/Modbus tag 并按 `event_id` 去重；主应用不引入工业协议依赖
+12. **集中式 RBAC**: `enforce_access` 按 admin/operator/viewer 统一拦截；viewer 只读，operator 可业务写，admin 管理用户/规则/绑定/审计
+13. **不可变审计**: 敏感操作写 `audit_events`，SHA-256 哈希链 + SQLite 触发器拒绝 UPDATE/DELETE；`GET /api/audit/verify` 校验
 
 ## Test Structure
 
-264 个测试，覆盖 29 个测试文件：
+271 个测试（+1 个 PG 冒烟，CI 中启用），覆盖 31 个测试文件：
 
 | 文件 | 数量 | 覆盖范围 |
 |------|------|----------|
@@ -279,6 +283,8 @@ SOP 定义文件存放在 `sop_definitions/`，模板存放在 `sop_definitions/
 | `test_integration_acks.py` | 6 | ack 存储、幂等、设备 token |
 | `test_bridge.py` | 9 | 映射、去重、ack/超时、通知 |
 | `test_camera_presets.py` | 12 | 厂商 URI、RTSP 选项、禁用开关 |
+| `test_rbac_audit.py` | 7 | 角色矩阵、用户管理、哈希链、追加式约束 |
+| `test_postgres_smoke.py` | 1 | PostgreSQL 启动/登录（CI opt-in） |
 
 测试夹具定义在 `tests/conftest.py` (TestClient, auth_headers, sample_sop_data)。
 
