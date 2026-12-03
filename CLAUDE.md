@@ -33,6 +33,9 @@ python -m pytest tests/test_state_machine.py::TestStateMachine::test_basic_trans
 
 # 导出 ONNX 模型（开发机，需 ultralytics）
 python scripts/export_onnx.py models/yolo26n.pt --output models/yolo26n.onnx
+
+# 应用数据库迁移（PostgreSQL/生产）
+alembic upgrade head
 ```
 
 ### Frontend
@@ -266,7 +269,7 @@ SOP 定义文件存放在 `sop_definitions/`，模板存放在 `sop_definitions/
 
 ## Test Structure
 
-282 个测试（+1 个 PG 冒烟，CI 中启用），覆盖 33 个测试文件：
+285 个测试（+1 个 PG 冒烟，CI 中启用），覆盖 35 个测试文件：
 
 | 文件 | 数量 | 覆盖范围 |
 |------|------|----------|
@@ -292,6 +295,8 @@ SOP 定义文件存放在 `sop_definitions/`，模板存放在 `sop_definitions/
 | `test_postgres_smoke.py` | 1 | PostgreSQL 启动/登录（CI opt-in） |
 | `test_edge_backends.py` | 6 | RKNN/TensorRT 分派、fake session、strict/mock |
 | `test_temporal_backend.py` | 4 | 时序协议、ONNX 投票器、工厂分派 |
+| `test_migrations.py` | 1 | Alembic 基线建表与触发器 |
+| `test_sqlite_migration.py` | 2 | SQLite→目标库复制、非空目标保护 |
 
 测试夹具定义在 `tests/conftest.py` (TestClient, auth_headers, sample_sop_data)。
 

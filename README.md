@@ -683,13 +683,22 @@ PostgreSQL, run the application with a database role that only has
 ### PostgreSQL
 
 Set `SOP_DATABASE_URL=postgresql+psycopg://user:pass@host:5432/sop` and
-install the dependencies from `requirements.txt`. The application creates
-missing tables at startup; for production, run schema changes as a separate
-reviewed migration step instead of relying on startup DDL.
+install the dependencies from `requirements.txt`. Apply the schema with
+Alembic before starting production instances:
+
+```bash
+alembic upgrade head
+```
+
+The initial revision (`0001_initial`) creates users, operation records,
+integration acks, audit events, and the SQLite append-only triggers. The
+application still creates missing tables at startup for pilot/SQLite
+convenience; production upgrades should use reviewed Alembic revisions.
 
 Multi-worker or multi-instance deployments must set a stable
 `SOP_SECRET_KEY`; otherwise each process generates its own key and tokens are
-rejected across workers.
+rejected across workers. For an existing SQLite pilot, follow the
+[SQLite → PostgreSQL migration guide](docs/deployment/postgres-migration.md).
 
 ## Default Account
 
