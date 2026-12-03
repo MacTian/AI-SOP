@@ -1,14 +1,23 @@
-"""Dead-letter inspection and replay API."""
+"""Dead-letter inspection and integration acknowledgement API."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import datetime, timezone
+from typing import Literal
+import hmac
 
-from backend.api.auth import get_current_user
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
-router = APIRouter(
-    prefix="/api/integrations",
-    tags=["Integrations"],
-    dependencies=[Depends(get_current_user)],
+from backend.api.auth import (
+    _get_user_from_token,
+    get_current_user,
+    oauth2_optional,
 )
+from backend.config import settings
+from backend.models.database import get_db
+from backend.models.integration_ack import IntegrationAck
+
+router = APIRouter(prefix="/api/integrations", tags=["Integrations"])
 
 _dispatcher = None
 _store = None
@@ -20,7 +29,49 @@ def set_dependencies(dispatcher, store) -> None:
     _store = store
 
 
-@router.get("/dead-letters")
+def require_ack_auth(
+    x_ack_token: str | None = Header(
+        default=None, alias="X-AI-SOP-Ack-Token"
+    ),
+    bearer_token: str | None = Depends(oauth2_optional),
+    db: Session = Depends(get_db),
+):
+    """Allow a device token or a normal JWT for acknowledgement posts."""
+    expected = settings.integration_ack_token
+    if expected and x_ack_token and hmac.compare_digest(x_ack_token, expected):
+        return "device"
+
+    if not bearer_token:
+        raise HTTPException(
+            status_code=401,
+            detail="Missing token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return _get_user_from_token(bearer_token, db)
+
+
+class AckRequest(BaseModel):
+    event_id: str = Field(min_length=1)
+    sink: str = Field(min_length=1)
+    status: Literal["pending", "acked", "timeout"] = "acked"
+    detail: dict = Field(default_factory=dict)
+
+
+def _ack_dict(ack: IntegrationAck) -> dict:
+    return {
+        "id": ack.id,
+        "event_id": ack.event_id,
+        "sink": ack.sink,
+        "status": ack.status,
+        "detail": ack.detail or {},
+        "created_at": ack.created_at.isoformat() if ack.created_at else None,
+        "acked_at": ack.acked_at.isoformat() if ack.acked_at else None,
+    }
+
+
+@router.get(
+    "/dead-letters", dependencies=[Depends(get_current_user)]
+)
 async def list_dead_letters(limit: int = 100):
     if _store is None:
         return {"dead_letters": []}
@@ -32,7 +83,10 @@ async def list_dead_letters(limit: int = 100):
     }
 
 
-@router.post("/dead-letters/{record_id}/replay")
+@router.post(
+    "/dead-letters/{record_id}/replay",
+    dependencies=[Depends(get_current_user)],
+)
 async def replay_dead_letter(record_id: str):
     if _dispatcher is None or _store is None:
         raise HTTPException(status_code=503, detail="Integrations not initialized")
@@ -51,10 +105,70 @@ async def replay_dead_letter(record_id: str):
     return {"status": "queued", "id": record.id, "sink": record.sink_name}
 
 
-@router.delete("/dead-letters/{record_id}")
+@router.delete(
+    "/dead-letters/{record_id}",
+    dependencies=[Depends(get_current_user)],
+)
 async def delete_dead_letter(record_id: str):
     if _store is None:
         raise HTTPException(status_code=503, detail="Integrations not initialized")
     if not _store.delete(record_id):
         raise HTTPException(status_code=404, detail="Dead letter not found")
     return {"status": "deleted", "id": record_id}
+
+
+@router.post("/acks")
+def record_ack(
+    request: AckRequest,
+    db: Session = Depends(get_db),
+    _auth=Depends(require_ack_auth),
+):
+    existing = (
+        db.query(IntegrationAck)
+        .filter(IntegrationAck.event_id == request.event_id)
+        .first()
+    )
+    if existing is not None:
+        if request.status == "acked" and existing.status != "acked":
+            existing.status = "acked"
+            existing.acked_at = datetime.now(timezone.utc)
+            if request.detail:
+                existing.detail = request.detail
+            db.commit()
+            db.refresh(existing)
+        return _ack_dict(existing)
+
+    acked_at = (
+        datetime.now(timezone.utc) if request.status == "acked" else None
+    )
+    ack = IntegrationAck(
+        event_id=request.event_id,
+        sink=request.sink,
+        status=request.status,
+        detail=request.detail,
+        acked_at=acked_at,
+    )
+    db.add(ack)
+    db.commit()
+    db.refresh(ack)
+    return _ack_dict(ack)
+
+
+@router.get("/acks", dependencies=[Depends(get_current_user)])
+def list_acks(
+    limit: int = Query(default=100, ge=1, le=1000),
+    status: str | None = None,
+    event_id: str | None = None,
+    db: Session = Depends(get_db),
+):
+    query = db.query(IntegrationAck)
+    if status:
+        query = query.filter(IntegrationAck.status == status)
+    if event_id:
+        query = query.filter(IntegrationAck.event_id == event_id)
+    acks = (
+        query.order_by(IntegrationAck.id.desc())
+        .limit(limit)
+        .all()
+    )
+    return {"acks": [_ack_dict(ack) for ack in acks]}

@@ -6,6 +6,7 @@ __pycache__/
 *.sqlite3
 sop_bindings.yaml
 dead_letters.jsonl
+bridge/config.yaml
 
 # Frontend
 frontend/node_modules/

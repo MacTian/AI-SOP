@@ -1,0 +1,212 @@
+"""Transport-agnostic bridge core.
+
+The core maps SOP events to tag writes, tracks pending acknowledgements, and
+reports ack/timeout results back to the backend. It deliberately has no OPC UA
+or Modbus imports so it can be unit-tested with fake clients.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import time
+
+STATUS_CODES = {
+    "detected": 0,
+    "completed": 1,
+    "timeout": 2,
+    "error": 3,
+    "skipped": 4,
+}
+
+_MAX_COMPLETED_IDS = 10000
+
+
+@dataclass(frozen=True)
+class TagTarget:
+    """A write tag plus the optional ack tag for one transport."""
+
+    kind: str
+    write: str | int
+    ack: str | int | None = None
+
+    def __post_init__(self):
+        if self.kind not in {"opcua", "modbus"}:
+            raise ValueError(f"Unsupported bridge transport: {self.kind}")
+
+
+@dataclass(frozen=True)
+class MappingRule:
+    """First matching rule wins. ``*`` matches any SOP/step."""
+
+    sop_id: str
+    step_id: str
+    statuses: tuple[str, ...] | None
+    target: TagTarget
+
+    def __post_init__(self):
+        if self.statuses is not None and not isinstance(self.statuses, tuple):
+            object.__setattr__(self, "statuses", tuple(self.statuses))
+
+    def matches(self, payload: dict) -> bool:
+        if self.sop_id != "*" and payload.get("sop_id") != self.sop_id:
+            return False
+        if self.step_id != "*" and payload.get("step_id") != self.step_id:
+            return False
+        if self.statuses is not None:
+            return payload.get("status") in self.statuses
+        return True
+
+
+@dataclass
+class PendingWrite:
+    event_id: str
+    target: TagTarget
+    value: int
+    sink: str
+    deadline: float
+    attempts: int = 1
+
+
+class BridgeProcessor:
+    """Map events to tag writes and track acknowledgement state."""
+
+    def __init__(
+        self,
+        rules: list[MappingRule],
+        clients: dict[str, object],
+        notifier,
+        ack_timeout_seconds: float = 5.0,
+        max_write_attempts: int = 3,
+        clock=time.monotonic,
+    ):
+        self.rules = list(rules)
+        self.clients = dict(clients)
+        self.notifier = notifier
+        self.ack_timeout_seconds = max(ack_timeout_seconds, 0.0)
+        self.max_write_attempts = max(max_write_attempts, 1)
+        self._clock = clock
+        self._pending: dict[str, PendingWrite] = {}
+        self._completed: set[str] = set()
+        self._written = 0
+        self._failed = 0
+        self._ignored = 0
+        self._acks = 0
+        self._last_error: str | None = None
+
+    @property
+    def pending_count(self) -> int:
+        return len(self._pending)
+
+    def handle_event(self, payload: dict) -> bool:
+        """Write the mapped tag once for a new event. Returns True if written."""
+        event_id = payload.get("event_id")
+        if not event_id:
+            self._ignored += 1
+            return False
+        if event_id in self._pending or event_id in self._completed:
+            return False
+
+        rule = self._resolve(payload)
+        if rule is None:
+            self._ignored += 1
+            return False
+
+        client = self.clients.get(rule.target.kind)
+        if client is None:
+            self._ignored += 1
+            return False
+
+        value = STATUS_CODES.get(str(payload.get("status", "")).lower(), 0)
+        written = False
+        for _ in range(self.max_write_attempts):
+            try:
+                client.write(rule.target.write, value)
+                written = True
+                break
+            except Exception as exc:
+                self._last_error = str(exc)
+
+        if not written:
+            self._failed += 1
+            return False
+
+        self._pending[event_id] = PendingWrite(
+            event_id=event_id,
+            target=rule.target,
+            value=value,
+            sink=rule.target.kind,
+            deadline=self._clock() + self.ack_timeout_seconds,
+        )
+        self._written += 1
+        return True
+
+    def tick(self) -> list[dict]:
+        """Poll pending acknowledgements and report ack/timeout results."""
+        now = self._clock()
+        results: list[dict] = []
+
+        for event_id, pending in list(self._pending.items()):
+            if self._poll(pending.target):
+                if self._finish(pending, "acked", now):
+                    results.append(
+                        {"event_id": event_id, "status": "acked", "sink": pending.sink}
+                    )
+            elif now >= pending.deadline:
+                if self._finish(pending, "timeout", now):
+                    results.append(
+                        {"event_id": event_id, "status": "timeout", "sink": pending.sink}
+                    )
+
+        return results
+
+    def stats(self) -> dict:
+        return {
+            "written": self._written,
+            "failed": self._failed,
+            "ignored": self._ignored,
+            "acks": self._acks,
+            "pending": len(self._pending),
+            "last_error": self._last_error,
+        }
+
+    def _resolve(self, payload: dict) -> MappingRule | None:
+        for rule in self.rules:
+            if rule.matches(payload):
+                return rule
+        return None
+
+    def _poll(self, target: TagTarget) -> bool:
+        if target.ack is None:
+            return False
+        client = self.clients.get(target.kind)
+        if client is None:
+            return False
+        try:
+            return bool(client.read(target.ack))
+        except Exception as exc:
+            self._last_error = str(exc)
+            return False
+
+    def _finish(self, pending: PendingWrite, status: str, now: float) -> bool:
+        detail = {
+            "value": pending.value,
+            "deadline": pending.deadline,
+            "observed_at": now,
+        }
+        try:
+            self.notifier.post_ack(
+                pending.event_id, pending.sink, status, detail
+            )
+        except Exception as exc:
+            self._last_error = str(exc)
+            return False
+
+        self._pending.pop(pending.event_id, None)
+        self._remember(pending.event_id)
+        self._acks += 1
+        return True
+
+    def _remember(self, event_id: str):
+        if len(self._completed) >= _MAX_COMPLETED_IDS:
+            self._completed.pop()
+        self._completed.add(event_id)

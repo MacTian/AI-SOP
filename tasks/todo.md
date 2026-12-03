@@ -21,7 +21,15 @@
 - 新增 `SOP_CAMERA_ENABLED`、`SOP_CAMERA_RTSP_TRANSPORT`、`SOP_CAMERA_RTSP_OPEN_TIMEOUT_SECONDS`。
 - CI/release 显式关闭摄像头（`SOP_CAMERA_ENABLED=false`），不再依赖打开失败被容忍。
 - 验证：245 个测试通过；离线黄金 URL、脱敏、混合源、ffmpeg 选项均覆盖。
-- [ ] M3 — P1-3 OPC UA / Modbus TCP bridge
+
+### M3 完成记录（2026-12-03）
+
+- `SopEvent` 与事件信封新增稳定 `event_id`；`EventDispatcher.emit` 只分配一次，重试/重放不变。
+- 新增 `integration_acks` 表与 `POST/GET /api/integrations/acks`，支持 JWT 或 `X-AI-SOP-Ack-Token`，重复 ack 幂等。
+- 新增独立 `bridge/`：MQTT 订阅 → 状态码映射 → OPC UA/Modbus 写 tag → 轮询 ack → 回写；按 `event_id` 去重，支持 ack/超时。
+- 提供 `bridge/config.example.yaml`、独立依赖与 Dockerfile；compose 增加 `bridge` profile。
+- 验证：264 个测试通过；真实 PLC/OPC UA 联调仍需现场设备（已列为人工清单）。
+- [x] M3 — P1-3 OPC UA / Modbus TCP bridge ✅
 - [ ] M4 — P1-5 PostgreSQL + RBAC + 不可变审计
 - [ ] M5 — P1-2 RKNN / TensorRT 适配器（硬件就绪后）
 
