@@ -581,6 +581,16 @@ python3 scripts/benchmark.py sample.mp4 --backend torch --output torch.json
 python3 scripts/benchmark.py sample.mp4 --backend onnx --output onnx.json
 ```
 
+Or run a repeatable suite (torch / ONNX / RKNN / TensorRT) from a manifest:
+
+```bash
+python3 scripts/benchmark_suite.py benchmarks/suite.example.json \
+  --output edge-comparison.json
+```
+
+The suite report includes a model-card block (model, dataset, hardware) so a
+published comparison states exactly what was measured.
+
 Hand-landmark gestures, LSTM training, and the temporal model require
 `requirements.txt` (PyTorch). When no temporal model is configured, the app
 starts without importing torch.
@@ -747,6 +757,12 @@ Camera(s) → CameraSource → CameraCapture (thread) → ImagePreprocessor → 
 7. **Dual Delivery** — FastAPI serves both REST API and built Vue SPA (catch-all route)
 8. **Runtime Supervision** — Background timeout sweeps create terminal events without blocking camera inference
 9. **Fault-Isolated Integrations** — Webhook/MQTT delivery failures are counted and never propagate into monitoring
+
+## Extending
+
+Detector backends, temporal voters, event sinks, camera schemes, and SOP rule
+fields are documented contracts. See [Plugin SDK](docs/plugin-sdk.md) for the
+interfaces, registration points, and compatibility rules.
 
 ## Contributing
 

@@ -23,8 +23,10 @@ jobs:
           SOP_CAMERA_DEVICE: "0"
           SOP_CAMERA_DEVICES: ""
         run: python -m pytest tests/ -q
-      - name: Verify benchmark CLI
-        run: python scripts/benchmark.py --help
+      - name: Verify benchmark CLIs
+        run: |
+          python scripts/benchmark.py --help
+          python scripts/benchmark_suite.py --help
 
   postgres:
     runs-on: ubuntu-latest

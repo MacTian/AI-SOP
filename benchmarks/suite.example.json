@@ -1,0 +1,34 @@
+{
+  "name": "edge-comparison",
+  "hardware": "RK3588 / NVIDIA GPU / CPU baseline",
+  "model_card": {
+    "model": "yolo26n",
+    "task": "SOP step detection",
+    "dataset": "sample.mp4",
+    "notes": "Record the exact model hash, sample video, and hardware with each published report."
+  },
+  "runs": [
+    {
+      "name": "torch-baseline",
+      "video": "sample.mp4",
+      "backend": "torch",
+      "sample_fps": 2,
+      "max_frames": 500
+    },
+    {
+      "name": "onnx-cpu",
+      "video": "sample.mp4",
+      "backend": "onnx",
+      "provider": "CPUExecutionProvider",
+      "sample_fps": 2,
+      "max_frames": 500
+    },
+    {
+      "name": "rknn-rk3588",
+      "video": "sample.mp4",
+      "backend": "rknn",
+      "sample_fps": 2,
+      "max_frames": 500
+    }
+  ]
+}

@@ -50,6 +50,13 @@
 - [x] M4 — P1-5 PostgreSQL + RBAC + 不可变审计 ✅（Alembic 与 PG 数据搬迁脚本待办）
 - [x] M5 — P1-2 RKNN / TensorRT 适配器 ✅（骨架/mock/文档；真机验收待硬件）
 
+## P2 进展（2026-12-04）
+
+- [x] P2-1 时序后端抽象：`TemporalVoterBackend` 协议 + ONNX 投票器 + 后缀工厂
+- [x] P2-2 基准套件：`scripts/benchmark_suite.py` + manifest + model card
+- [x] P2-4 插件 SDK 文档：`docs/plugin-sdk.md`
+- [ ] P2-3 多站点管理：设计稿 `docs/superpowers/plans/2026-12-04-p2-multi-site-design.md`，需先确定租户/拓扑
+
 ---
 
 # Phase 4 完善计划
