@@ -48,6 +48,10 @@ class MultiCameraManager:
 
     def start(self) -> dict[str, bool]:
         """Start all configured cameras. Returns {camera_id: success}."""
+        if not getattr(settings, "camera_enabled", True):
+            logger.info("Cameras disabled by configuration")
+            return {}
+
         sources = self._parse_sources()
         results = {}
 

@@ -114,28 +114,28 @@
 
 #### 任务
 
-- [ ] `backend/camera/presets.py`
+- [x] `backend/camera/presets.py`
   - 冻结厂商表：hikvision（`/Streaming/Channels/{101|102}`）、dahua（`/cam/realmonitor?channel={n}&subtype={0|1}`）、hikrobot（按型号路径，先留可扩展映射）
   - `build_rtsp_url(vendor, host, port, channel, profile, username, password)` 纯函数
   - channel/profile 校验、URL 编码、默认端口 554
-- [ ] `backend/camera/source.py:47-54` 注册厂商 scheme
+- [x] `backend/camera/source.py:47-54` 注册厂商 scheme
   - 厂商 URI → 标准 `rtsp://` 字符串，`kind="stream"`
   - label 继续走 `_safe_url`；补"query 不含凭据"测试
   - `multi_camera.py` / `capture.py` 零改动
-- [ ] RTSP 传输选项（可选但推荐）
+- [x] RTSP 传输选项（可选但推荐）
   - `SOP_CAMERA_RTSP_TRANSPORT=tcp` + open timeout
   - 在 `capture.py:82` 构造前设置 `OPENCV_FFMPEG_CAPTURE_OPTIONS`
   - 文档注明该变量是进程级全局
-- [ ] 显式禁用摄像头开关（CI 硬化）
+- [x] 显式禁用摄像头开关（CI 硬化）
   - `SOP_CAMERA_DEVICE=none`（或 `SOP_ENABLE_CAMERA=false`），修正空字符串归一为 0 的现状
   - CI/release 使用该开关，不再依赖"打开失败被容忍"
-- [ ] 测试 `tests/test_camera_presets.py`
+- [x] 测试 `tests/test_camera_presets.py`
   - 三家 × 主/子码流黄金 URL
   - 端口覆盖、非法 channel/profile、缺 host、特殊字符密码
   - label 不含密码
   - 混合设备列表解析
   - 用生成的 URL 走现有 FakeCapture 重连测试
-- [ ] 文档
+- [x] 文档
   - `README.md:61 / 127-128 / 146-148 / 232-235 / 384-396 / 454-459 / 487-497` 与 `README_zh.md` 对应章节
   - Docker/compose 覆盖示例（`docker-compose.yml:11,18-19`）
   - `CLAUDE.md:80-82 / 134-136` 配置表

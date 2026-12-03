@@ -3,7 +3,7 @@
 详细计划：`docs/superpowers/plans/2026-12-03-p1-industrial-integration.md`
 
 - [x] M1 — P1-1 ONNX Runtime 部署路径 ✅
-- [ ] M2 — P1-4 海康/大华/华睿 RTSP 预设
+- [x] M2 — P1-4 海康/大华/华睿 RTSP 预设 ✅
 
 ### M1 完成记录（2026-12-03）
 
@@ -13,6 +13,14 @@
 - 新增 `requirements-onnx.txt`、`scripts/export_onnx.py`、benchmark `--backend/--provider/--device` 与 runtime 元数据。
 - 验证：231 个测试通过；真实 onnxruntime 1.23.2 + 微型 ONNX 模型端到端；benchmark CLI 实跑。
 - 待补：真实 YOLO26 导出模型的数值对齐（需下载/导出权重，放在 M2 前完成）。
+
+### M2 完成记录（2026-12-03）
+
+- 新增 `backend/camera/presets.py`：海康/大华/华睿 URI → RTSP，主/子码流、通道、端口、凭据编码。
+- `CameraSource` 支持厂商 scheme；多摄像头可混用 `0,hikvision://...`。
+- 新增 `SOP_CAMERA_ENABLED`、`SOP_CAMERA_RTSP_TRANSPORT`、`SOP_CAMERA_RTSP_OPEN_TIMEOUT_SECONDS`。
+- CI/release 显式关闭摄像头（`SOP_CAMERA_ENABLED=false`），不再依赖打开失败被容忍。
+- 验证：245 个测试通过；离线黄金 URL、脱敏、混合源、ffmpeg 选项均覆盖。
 - [ ] M3 — P1-3 OPC UA / Modbus TCP bridge
 - [ ] M4 — P1-5 PostgreSQL + RBAC + 不可变审计
 - [ ] M5 — P1-2 RKNN / TensorRT 适配器（硬件就绪后）
