@@ -28,7 +28,7 @@ ARG INFERENCE_BACKEND=torch
 RUN pip install --no-cache-dir --index-url "$PIP_INDEX_URL" \
     fastapi uvicorn[standard] opencv-python-headless numpy \
     pydantic pydantic-settings aiofiles python-multipart \
-    pyyaml sqlalchemy \
+    pyyaml sqlalchemy alembic "psycopg[binary]" \
     python-jose[cryptography] passlib[bcrypt] paho-mqtt \
     && if [ "$INFERENCE_BACKEND" = "onnx" ]; then \
         pip install --no-cache-dir --index-url "$PIP_INDEX_URL" onnxruntime; \
@@ -42,10 +42,12 @@ RUN pip install --no-cache-dir --index-url "$PIP_INDEX_URL" \
             ultralytics mediapipe; \
     fi
 
-# Copy backend code
+# Copy backend code and migration tooling
 COPY backend/ backend/
 COPY sop_definitions/ sop_definitions/
 COPY backend/inference/models/ backend/inference/models/
+COPY alembic.ini ./
+COPY alembic/ alembic/
 
 # Copy built frontend from stage 1
 COPY --from=frontend-build /app/static/ static/
