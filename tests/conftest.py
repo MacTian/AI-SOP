@@ -1,7 +1,29 @@
 """Shared test fixtures."""
 
-import pytest
-from fastapi.testclient import TestClient
+import atexit
+import os
+import tempfile
+
+# Isolate the suite from the development database. This must run before any
+# backend module imports backend.config / backend.models.database.
+_TEST_DB = tempfile.NamedTemporaryFile(
+    prefix="ai-sop-test-", suffix=".db", delete=False
+)
+_TEST_DB.close()
+os.environ.setdefault("SOP_DATABASE_URL", f"sqlite:///{_TEST_DB.name}")
+
+
+def _remove_test_db():
+    try:
+        os.unlink(_TEST_DB.name)
+    except OSError:
+        pass
+
+
+atexit.register(_remove_test_db)
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
 
 
 @pytest.fixture

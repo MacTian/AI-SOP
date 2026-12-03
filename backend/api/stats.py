@@ -1,6 +1,6 @@
 """Statistics API for ECharts visualization."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func
@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session
 
 from backend.models.database import get_db
 from backend.models.record import OperationRecord
-from backend.api.auth import get_current_user
+from backend.api.auth import enforce_access
 
-router = APIRouter(prefix="/api/stats", tags=["Statistics"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api/stats", tags=["Statistics"], dependencies=[Depends(enforce_access)])
 
 
 @router.get("/detections")
@@ -19,7 +19,7 @@ async def detection_stats(
     db: Session = Depends(get_db),
 ):
     """Detection event counts grouped by time bucket and class."""
-    since = datetime.utcnow() - timedelta(minutes=minutes)
+    since = datetime.now(timezone.utc) - timedelta(minutes=minutes)
 
     # Group by status and step
     rows = (
@@ -49,7 +49,7 @@ async def detection_timeline(
     db: Session = Depends(get_db),
 ):
     """Detection events over time, bucketed for chart display."""
-    since = datetime.utcnow() - timedelta(minutes=minutes)
+    since = datetime.now(timezone.utc) - timedelta(minutes=minutes)
 
     records = (
         db.query(OperationRecord)

@@ -146,6 +146,7 @@ def test_capture_sets_ffmpeg_rtsp_options(monkeypatch):
     monkeypatch.setattr(
         capture.cv2, "VideoCapture", lambda value: calls.append(value) or FakeCapture()
     )
+    monkeypatch.setattr(capture.settings, "camera_enabled", True)
     monkeypatch.setattr(capture.settings, "camera_rtsp_transport", "tcp")
     monkeypatch.setattr(capture.settings, "camera_rtsp_open_timeout_seconds", 10.0)
     monkeypatch.setenv("OPENCV_FFMPEG_CAPTURE_OPTIONS", "")

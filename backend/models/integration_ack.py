@@ -18,6 +18,7 @@ class IntegrationAck(Base):
     status = Column(String, nullable=False, default="pending")
     detail = Column(JSON, default=dict)
     created_at = Column(
-        DateTime, default=lambda: datetime.now(timezone.utc)
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
     )
-    acked_at = Column(DateTime, nullable=True)
+    acked_at = Column(DateTime(timezone=True), nullable=True)

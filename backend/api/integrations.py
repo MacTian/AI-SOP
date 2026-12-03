@@ -4,18 +4,20 @@ from datetime import datetime, timezone
 from typing import Literal
 import hmac
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.api.auth import (
     _get_user_from_token,
-    get_current_user,
+    enforce_access,
     oauth2_optional,
 )
+from backend.audit import record_audit
 from backend.config import settings
 from backend.models.database import get_db
 from backend.models.integration_ack import IntegrationAck
+from backend.models.user import User
 
 router = APIRouter(prefix="/api/integrations", tags=["Integrations"])
 
@@ -70,7 +72,7 @@ def _ack_dict(ack: IntegrationAck) -> dict:
 
 
 @router.get(
-    "/dead-letters", dependencies=[Depends(get_current_user)]
+    "/dead-letters", dependencies=[Depends(enforce_access)]
 )
 async def list_dead_letters(limit: int = 100):
     if _store is None:
@@ -85,9 +87,14 @@ async def list_dead_letters(limit: int = 100):
 
 @router.post(
     "/dead-letters/{record_id}/replay",
-    dependencies=[Depends(get_current_user)],
+    dependencies=[Depends(enforce_access)],
 )
-async def replay_dead_letter(record_id: str):
+async def replay_dead_letter(
+    record_id: str,
+    request: Request,
+    current_user: User = Depends(enforce_access),
+    db: Session = Depends(get_db),
+):
     if _dispatcher is None or _store is None:
         raise HTTPException(status_code=503, detail="Integrations not initialized")
     record = _store.get(record_id)
@@ -102,18 +109,40 @@ async def replay_dead_letter(record_id: str):
             status_code=409,
             detail=f"Sink '{record.sink_name}' is unavailable or full",
         )
+    record_audit(
+        db,
+        actor=current_user.username,
+        action="dead_letter.replay",
+        target=record.id,
+        detail={"sink": record.sink_name},
+        request=request,
+    )
+    db.commit()
     return {"status": "queued", "id": record.id, "sink": record.sink_name}
 
 
 @router.delete(
     "/dead-letters/{record_id}",
-    dependencies=[Depends(get_current_user)],
+    dependencies=[Depends(enforce_access)],
 )
-async def delete_dead_letter(record_id: str):
+async def delete_dead_letter(
+    record_id: str,
+    request: Request,
+    current_user: User = Depends(enforce_access),
+    db: Session = Depends(get_db),
+):
     if _store is None:
         raise HTTPException(status_code=503, detail="Integrations not initialized")
     if not _store.delete(record_id):
         raise HTTPException(status_code=404, detail="Dead letter not found")
+    record_audit(
+        db,
+        actor=current_user.username,
+        action="dead_letter.delete",
+        target=record_id,
+        request=request,
+    )
+    db.commit()
     return {"status": "deleted", "id": record_id}
 
 
@@ -128,12 +157,23 @@ def record_ack(
         .filter(IntegrationAck.event_id == request.event_id)
         .first()
     )
+    actor = (
+        _auth.username if isinstance(_auth, User) else str(_auth)
+    )
+
     if existing is not None:
         if request.status == "acked" and existing.status != "acked":
             existing.status = "acked"
             existing.acked_at = datetime.now(timezone.utc)
             if request.detail:
                 existing.detail = request.detail
+            record_audit(
+                db,
+                actor=actor,
+                action="integration.ack",
+                target=request.event_id,
+                after=_ack_dict(existing),
+            )
             db.commit()
             db.refresh(existing)
         return _ack_dict(existing)
@@ -149,12 +189,20 @@ def record_ack(
         acked_at=acked_at,
     )
     db.add(ack)
+    db.flush()
+    record_audit(
+        db,
+        actor=actor,
+        action="integration.ack",
+        target=request.event_id,
+        after=_ack_dict(ack),
+    )
     db.commit()
     db.refresh(ack)
     return _ack_dict(ack)
 
 
-@router.get("/acks", dependencies=[Depends(get_current_user)])
+@router.get("/acks", dependencies=[Depends(enforce_access)])
 def list_acks(
     limit: int = Query(default=100, ge=1, le=1000),
     status: str | None = None,

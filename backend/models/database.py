@@ -1,14 +1,29 @@
 """SQLite database initialization and session management."""
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker, declarative_base
 
 from backend.config import settings
 
-engine = create_engine(
-    settings.database_url,
-    connect_args={"check_same_thread": False},  # SQLite specific
-)
+
+def _create_engine():
+    """Create a SQLite- or PostgreSQL-compatible engine."""
+    backend = make_url(settings.database_url).get_backend_name()
+    if backend == "sqlite":
+        return create_engine(
+            settings.database_url,
+            connect_args={"check_same_thread": False},
+        )
+    return create_engine(
+        settings.database_url,
+        pool_pre_ping=True,
+        pool_size=10,
+        max_overflow=20,
+    )
+
+
+engine = _create_engine()
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
@@ -26,16 +41,20 @@ def get_db():
 def init_db():
     """Create all tables defined via Base metadata."""
     # Import all models so they register with Base
-    from backend.models import integration_ack, user  # noqa: F401
+    from backend.models import audit, integration_ack, user  # noqa: F401
     Base.metadata.create_all(bind=engine)
     _run_migrations()
     _seed_admin()
 
 
 def _run_migrations():
-    """Apply simple column additions for schema evolution."""
+    """Apply SQLite column additions and audit immutability triggers."""
     import logging
     logger = logging.getLogger(__name__)
+
+    if engine.dialect.name != "sqlite":
+        # PostgreSQL deployments are expected to manage schema separately.
+        return
 
     with engine.connect() as conn:
         # Check operation_records columns added after the initial schema.
@@ -55,6 +74,34 @@ def _run_migrations():
                 logger.info("Migration: added camera_id column to operation_records")
         except Exception as e:
             logger.debug(f"Migration check skipped: {e}")
+
+        try:
+            result = conn.execute(text("PRAGMA table_info(users)"))
+            columns = {row[1] for row in result}
+            if "is_active" not in columns:
+                conn.execute(text(
+                    "ALTER TABLE users "
+                    "ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT 1"
+                ))
+                conn.commit()
+                logger.info("Migration: added is_active column to users")
+        except Exception as e:
+            logger.debug(f"User migration check skipped: {e}")
+
+        try:
+            conn.execute(text(
+                "CREATE TRIGGER IF NOT EXISTS audit_events_no_update "
+                "BEFORE UPDATE ON audit_events BEGIN "
+                "SELECT RAISE(ABORT, 'audit_events is append-only'); END"
+            ))
+            conn.execute(text(
+                "CREATE TRIGGER IF NOT EXISTS audit_events_no_delete "
+                "BEFORE DELETE ON audit_events BEGIN "
+                "SELECT RAISE(ABORT, 'audit_events is append-only'); END"
+            ))
+            conn.commit()
+        except Exception as e:
+            logger.debug(f"Audit trigger setup skipped: {e}")
 
 
 def _seed_admin():

@@ -7,10 +7,10 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 
-from backend.api.auth import get_current_user
+from backend.api.auth import enforce_access
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/video", tags=["Video Analysis"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api/video", tags=["Video Analysis"], dependencies=[Depends(enforce_access)])
 
 # Will be set by main.py
 _detector = None

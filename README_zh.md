@@ -70,6 +70,7 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 - **命中帧确认** — 连续 N 帧检测到目标才确认步骤完成，防止单帧误触发
 - **规则引擎** — 可配置的检测规则（目标类型、置信度、数量要求）
 - **告警系统** — 并发安全的多级告警（info/warning/error/critical），支持升级、去重和声音提示
+- **RBAC 与审计** — `admin` / `operator` / `viewer` 三角色、管理员用户管理，以及带 SHA-256 哈希链的追加式审计
 
 ### 可观测与集成
 - **运行指标** — `GET /health` 返回运行时长、摄像头数量、推理吞吐、各路延迟、重连次数和 SOP 事件数
@@ -474,6 +475,7 @@ steps:
 | `SOP_SECRET_KEY` | 未设置时自动生成 | JWT 签名密钥（生产环境请设置稳定的随机值） |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token 有效期（分钟） |
 | `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | 默认管理员密码 |
+| `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | SQLAlchemy 连接串；PostgreSQL 使用 `postgresql+psycopg://user:pass@host/db` |
 | `SOP_BINDINGS_PATH` | sop_bindings.yaml | 摄像头/SOP 绑定文件 |
 | `SOP_WEBHOOK_URL` | "" | 可选的事件 Webhook 地址 |
 | `SOP_WEBHOOK_SECRET` | "" | Webhook HMAC 签名密钥 |
@@ -604,6 +606,43 @@ Docker：`docker compose --profile bridge up`。监控服务需设置
 
 **安全声明：** 该桥接不是安全级联锁。接入任何执行机构前，必须按具体工厂
 验证 tag 映射、确认语义与故障行为。
+
+## 用户、角色与审计
+
+三种角色由统一策略强制：
+
+| 能力 | viewer | operator | admin |
+|------|--------|----------|-------|
+| 查看看板、SOP、历史、统计 | 是 | 是 | 是 |
+| SOP 增删、监控启停、训练、标注 | 否 | 是 | 是 |
+| 告警规则、摄像头绑定、用户管理、审计 | 否 | 否 | 是 |
+
+管理员用户管理：
+
+```bash
+GET  /api/auth/users
+POST /api/auth/users              {"username": "...", "password": "...", "role": "viewer"}
+PATCH /api/auth/users/{id}        {"role": "operator", "is_active": true}
+```
+
+停用用户无法登录，已有 token 也会被拒绝；WebSocket 连接同样会回表校验。
+
+登录、SOP/绑定/告警规则变更、用户变更、ack、死信操作都会写入
+`audit_events`，包含操作者、变更前后内容、IP/UA 和 SHA-256 哈希链：
+
+```bash
+GET /api/audit/?action=sop.create&limit=50   # 仅 admin
+GET /api/audit/verify                        # {"valid": true}
+```
+
+SQLite 上通过触发器拒绝 `audit_events` 的 `UPDATE`/`DELETE`。PostgreSQL
+部署应使用仅具 `INSERT`/`SELECT` 权限的数据库角色（见部署说明）。
+
+### PostgreSQL
+
+设置 `SOP_DATABASE_URL=postgresql+psycopg://user:pass@host:5432/sop` 并安装
+`requirements.txt` 依赖。应用启动时会创建缺失的表；生产环境应把 schema
+变更作为独立的、可评审的迁移步骤执行，而不是依赖启动期 DDL。
 
 ## 默认账户
 

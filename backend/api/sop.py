@@ -2,15 +2,22 @@
 
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
+from backend.audit import record_audit
 from backend.config import settings
+from backend.models.database import get_db
+from backend.models.user import User
 from backend.sop.schema import SopDefinition, SopStep, StepRule
 from backend.sop.sop_manager import SopManager, validate_sop_id
-from backend.api.auth import get_current_user
+from backend.api.auth import enforce_access
 
-router = APIRouter(prefix="/api/sop", tags=["SOP"], dependencies=[Depends(get_current_user)])
+router = APIRouter(
+    prefix="/api/sop", tags=["SOP"],
+    dependencies=[Depends(enforce_access)],
+)
 manager = SopManager()
 
 # Template manager points to templates subdirectory
@@ -55,9 +62,18 @@ async def get_sop(sop_id: str):
 
 
 @router.post("/")
-async def create_sop(req: SopCreateRequest):
+async def create_sop(
+    req: SopCreateRequest,
+    request: Request,
+    current_user: User = Depends(enforce_access),
+    db: Session = Depends(get_db),
+):
     """Create or update an SOP definition."""
     validate_sop_id(req.sop_id)
+    try:
+        before = manager.load(req.sop_id).model_dump()
+    except (FileNotFoundError, ValueError):
+        before = None
     steps = []
     for i, s in enumerate(req.steps):
         rule_data = s.get("rule", {})
@@ -86,19 +102,49 @@ async def create_sop(req: SopCreateRequest):
         max_total_duration=req.max_total_duration,
     )
     manager.save(sop)
+    record_audit(
+        db,
+        actor=current_user.username,
+        action="sop.create",
+        target=sop.sop_id,
+        before=before,
+        after=sop.model_dump(),
+        request=request,
+    )
+    db.commit()
     if _on_change_callback:
         _on_change_callback()
     return {"status": "ok", "sop_id": sop.sop_id}
 
 
 @router.delete("/{sop_id}")
-async def delete_sop(sop_id: str):
+async def delete_sop(
+    sop_id: str,
+    request: Request,
+    current_user: User = Depends(enforce_access),
+    db: Session = Depends(get_db),
+):
     """Delete an SOP definition."""
+    try:
+        before = manager.load(sop_id).model_dump()
+    except (FileNotFoundError, ValueError):
+        before = None
+
     try:
         if not manager.delete(sop_id):
             raise HTTPException(status_code=404, detail=f"SOP '{sop_id}' not found")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+    record_audit(
+        db,
+        actor=current_user.username,
+        action="sop.delete",
+        target=sop_id,
+        before=before,
+        request=request,
+    )
+    db.commit()
     if _on_change_callback:
         _on_change_callback()
     return {"status": "deleted", "sop_id": sop_id}
@@ -130,7 +176,13 @@ class UseTemplateRequest(BaseModel):
 
 
 @router.post("/templates/{template_id}/use")
-async def use_template(template_id: str, req: UseTemplateRequest):
+async def use_template(
+    template_id: str,
+    req: UseTemplateRequest,
+    request: Request,
+    current_user: User = Depends(enforce_access),
+    db: Session = Depends(get_db),
+):
     """Create a new SOP based on a template."""
     validate_sop_id(template_id)
     validate_sop_id(req.sop_id)
@@ -149,6 +201,16 @@ async def use_template(template_id: str, req: UseTemplateRequest):
         max_total_duration=template.max_total_duration,
     )
     manager.save(new_sop)
+    record_audit(
+        db,
+        actor=current_user.username,
+        action="sop.create_from_template",
+        target=new_sop.sop_id,
+        after=new_sop.model_dump(),
+        detail={"template_id": template_id},
+        request=request,
+    )
+    db.commit()
     if _on_change_callback:
         _on_change_callback()
     return {"status": "ok", "sop_id": new_sop.sop_id, "step_count": len(new_sop.steps)}

@@ -97,6 +97,7 @@ def test_camera_capture_records_reconnect_on_open_failure(monkeypatch):
         "VideoCapture",
         lambda _source: ClosedCapture(),
     )
+    monkeypatch.setattr(capture_module.settings, "camera_enabled", True)
 
     camera = capture_module.CameraCapture(
         device="rtsp://camera.local/live"

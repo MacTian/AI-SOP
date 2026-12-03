@@ -1,14 +1,18 @@
 """Camera-to-SOP binding API."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.orm import Session
 
-from backend.api.auth import get_current_user
+from backend.api.auth import enforce_access
+from backend.audit import record_audit
+from backend.models.database import get_db
+from backend.models.user import User
 from backend.sop.bindings import SopBinding
 
 router = APIRouter(
     prefix="/api/bindings",
     tags=["Bindings"],
-    dependencies=[Depends(get_current_user)],
+    dependencies=[Depends(enforce_access)],
 )
 
 _manager = None
@@ -38,21 +42,50 @@ async def list_bindings():
 
 
 @router.post("/")
-async def create_binding(binding: SopBinding):
+async def create_binding(
+    binding: SopBinding,
+    request: Request,
+    current_user: User = Depends(enforce_access),
+    db: Session = Depends(get_db),
+):
     if _manager is None:
         raise HTTPException(status_code=503, detail="Bindings not initialized")
     _manager.upsert(binding)
+    record_audit(
+        db,
+        actor=current_user.username,
+        action="binding.create",
+        target=binding.camera_id,
+        after=binding.model_dump(),
+        request=request,
+    )
+    db.commit()
     if _on_change:
         _on_change()
     return {"status": "ok", "binding": binding.model_dump()}
 
 
 @router.delete("/{camera_id}/{sop_id}")
-async def delete_binding(camera_id: str, sop_id: str):
+async def delete_binding(
+    camera_id: str,
+    sop_id: str,
+    request: Request,
+    current_user: User = Depends(enforce_access),
+    db: Session = Depends(get_db),
+):
     if _manager is None:
         raise HTTPException(status_code=503, detail="Bindings not initialized")
     if not _manager.delete(camera_id, sop_id):
         raise HTTPException(status_code=404, detail="Binding not found")
+    record_audit(
+        db,
+        actor=current_user.username,
+        action="binding.delete",
+        target=camera_id,
+        detail={"sop_id": sop_id},
+        request=request,
+    )
+    db.commit()
     if _on_change:
         _on_change()
     return {"status": "deleted", "camera_id": camera_id, "sop_id": sop_id}

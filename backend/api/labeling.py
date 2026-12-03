@@ -10,10 +10,10 @@ import numpy as np
 from fastapi import APIRouter, Depends, File, UploadFile, HTTPException
 from fastapi.responses import FileResponse
 
-from backend.api.auth import get_current_user
+from backend.api.auth import enforce_access
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/label", tags=["Labeling"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api/label", tags=["Labeling"], dependencies=[Depends(enforce_access)])
 
 # Will be set by main.py
 _detector = None
