@@ -98,5 +98,10 @@ def _build_rule(item: dict, config: BridgeConfig) -> MappingRule:
         sop_id=item.get("sop_id", "*"),
         step_id=item.get("step_id", "*"),
         statuses=tuple(statuses) if statuses else None,
-        target=target,
+        target=TagTarget(
+            target.kind,
+            target.write,
+            target.ack,
+            ack_mode=item.get("ack_mode", "level"),
+        ),
     )

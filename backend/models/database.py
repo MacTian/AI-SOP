@@ -99,6 +99,10 @@ def _run_migrations():
                 "BEFORE DELETE ON audit_events BEGIN "
                 "SELECT RAISE(ABORT, 'audit_events is append-only'); END"
             ))
+            conn.execute(text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS "
+                "ix_audit_events_prev_hash ON audit_events (prev_hash)"
+            ))
             conn.commit()
         except Exception as e:
             logger.debug(f"Audit trigger setup skipped: {e}")

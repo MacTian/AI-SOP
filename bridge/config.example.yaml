@@ -31,6 +31,7 @@ mappings:
     step_id: "*"
     statuses: [completed, timeout, error]
     target: opcua
+    # ack_mode: edge   # use when the ack tag stays 1 until the next event
   # - sop_id: assembly_line_1
   #   step_id: "*"
   #   statuses: [completed]

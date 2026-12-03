@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from sqlalchemy import create_engine, func, select, text
 
 from backend.models.audit import AuditEvent
@@ -54,7 +56,7 @@ def migrate_database(
     for table in TABLES:
         with source.connect() as connection:
             rows = [
-                dict(row._mapping)
+                _normalize_row(dict(row._mapping))
                 for row in connection.execute(select(table))
             ]
         counts[table.name] = len(rows)
@@ -66,6 +68,16 @@ def migrate_database(
         _reset_postgres_sequences(target)
 
     return counts
+
+
+def _normalize_row(row: dict) -> dict:
+    """Treat SQLite's naive datetimes as UTC before PostgreSQL insertion."""
+    normalized = {}
+    for key, value in row.items():
+        if isinstance(value, datetime) and value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        normalized[key] = value
+    return normalized
 
 
 def _reset_postgres_sequences(engine) -> None:

@@ -559,6 +559,9 @@ export SOP_INFERENCE_BACKEND=onnx
 export SOP_INFERENCE_STRICT=true   # 可选：失败时抛错而非降级 mock
 ```
 
+严格模式还要求类名 sidecar：缺失或损坏时直接抛错，而不是静默使用数字类名
+（否则所有 SOP 规则都无法命中）。
+
 用同一视频对比两种运行时：
 
 ```bash
@@ -620,7 +623,9 @@ python -m bridge.main
 
 Docker：`docker compose --profile bridge up`。监控服务需设置
 `SOP_MQTT_BROKER` 才能把事件发到 bridge。每个事件只写一次：bridge 按
-`event_id` 去重、跟踪 pending ack，并只回写一次 `acked` 或 `timeout`。
+`event_id` 去重、跟踪 pending ack，并只回写一次 `acked` 或 `timeout`；
+重试后仍写失败会上报 `failed`。若 PLC 的 ack tag 在确认后保持为 `1`，
+在 mapping 上设置 `ack_mode: edge`，bridge 会在写入下一状态前先复位它。
 
 **安全声明：** 该桥接不是安全级联锁。接入任何执行机构前，必须按具体工厂
 验证 tag 映射、确认语义与故障行为。

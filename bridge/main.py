@@ -8,7 +8,7 @@ import time
 
 from bridge.clients import ModbusTagClient, OpcUaTagClient
 from bridge.config import load_config
-from bridge.core import BridgeProcessor
+from bridge.core import BridgeProcessor, required_transports
 from bridge.notifier import HttpAckNotifier
 
 logger = logging.getLogger(__name__)
@@ -16,13 +16,23 @@ logger = logging.getLogger(__name__)
 
 def build_processor(config) -> BridgeProcessor:
     clients: dict[str, object] = {}
+    required = required_transports(config.rules)
 
-    if config.opcua_endpoint and config.opcua_write_node:
+    if "opcua" in required and not config.opcua_endpoint:
+        raise ValueError(
+            "An OPC UA mapping is configured but opcua.endpoint is empty"
+        )
+    if "modbus" in required and not config.modbus_host:
+        raise ValueError(
+            "A Modbus mapping is configured but modbus.host is empty"
+        )
+
+    if "opcua" in required:
         opcua = OpcUaTagClient(config.opcua_endpoint)
         opcua.connect()
         clients["opcua"] = opcua
 
-    if config.modbus_host and config.modbus_write_register is not None:
+    if "modbus" in required:
         modbus = ModbusTagClient(
             config.modbus_host,
             port=config.modbus_port,

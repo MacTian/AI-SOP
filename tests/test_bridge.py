@@ -136,7 +136,7 @@ def test_tick_posts_timeout_after_deadline():
     assert processor.pending_count == 0
 
 
-def test_write_failure_does_not_leave_pending_state():
+def test_write_failure_reports_failed_and_leaves_no_pending_state():
     notifier = RecordingNotifier()
     processor = BridgeProcessor(
         [_rule()], {"opcua": FailingClient()}, notifier,
@@ -146,7 +146,103 @@ def test_write_failure_does_not_leave_pending_state():
     assert processor.handle_event(_payload()) is False
     assert processor.pending_count == 0
     assert processor.tick() == []
-    assert notifier.acks == []
+    assert notifier.acks[0][:3] == ("event-1", "opcua", "failed")
+
+
+class FlakyNotifier(RecordingNotifier):
+    def __init__(self):
+        super().__init__()
+        self.fail_next = True
+
+    def post_ack(self, event_id, sink, status, detail=None):
+        if self.fail_next:
+            self.fail_next = False
+            raise RuntimeError("backend unavailable")
+        super().post_ack(event_id, sink, status, detail)
+
+
+def test_observed_ack_is_not_downgraded_to_timeout():
+    now = {"value": 100.0}
+    client = FakeClient(ack_value=True)
+    notifier = FlakyNotifier()
+    processor = BridgeProcessor(
+        [_rule()], {"opcua": client}, notifier,
+        ack_timeout_seconds=5, notify_retry_seconds=0,
+        clock=lambda: now["value"],
+    )
+    processor.handle_event(_payload())
+
+    # First tick observes the PLC ack but the backend post fails.
+    assert processor.tick() == []
+    # PLC resets its ack; without the resolved state this would become timeout.
+    client.ack_value = False
+    now["value"] = 200.0
+
+    results = processor.tick()
+
+    assert results[0]["status"] == "acked"
+    assert [ack[2] for ack in notifier.acks] == ["acked"]
+
+
+def test_edge_ack_mode_resets_sticky_ack_before_write():
+    now = {"value": 100.0}
+
+    class EdgeClient(FakeClient):
+        def __init__(self):
+            super().__init__(ack_value=False)
+
+        def write(self, tag, value):
+            super().write(tag, value)
+            if tag == "ns=2;s=AI_SOP.ACK":
+                self.ack_value = bool(value)
+
+    client = EdgeClient()
+    rule = MappingRule(
+        sop_id="sop",
+        step_id="*",
+        statuses=("completed",),
+        target=TagTarget(
+            "opcua", "ns=2;s=AI_SOP.STATUS", "ns=2;s=AI_SOP.ACK",
+            ack_mode="edge",
+        ),
+    )
+    processor = BridgeProcessor(
+        [rule], {"opcua": client}, RecordingNotifier(),
+        ack_timeout_seconds=5, clock=lambda: now["value"],
+    )
+
+    processor.handle_event(_payload("event-a"))
+    assert client.writes[:2] == [
+        ("ns=2;s=AI_SOP.ACK", 0),
+        ("ns=2;s=AI_SOP.STATUS", 1),
+    ]
+    assert processor.tick() == []
+
+    client.ack_value = True
+    assert processor.tick()[0]["status"] == "acked"
+
+    # A sticky ack from event-a must not acknowledge event-b.
+    processor.handle_event(_payload("event-b"))
+    assert client.ack_value is False
+    now["value"] = 112.0
+    assert processor.tick()[0]["status"] == "timeout"
+
+
+def test_required_transports_and_missing_endpoint_validation():
+    from bridge.config import BridgeConfig
+    from bridge.core import required_transports
+    from bridge.main import build_processor
+
+    rules = [_rule()]
+    assert required_transports(rules) == {"opcua"}
+
+    config = BridgeConfig(rules=rules, opcua_endpoint="")
+    try:
+        build_processor(config)
+    except ValueError as exc:
+        assert "opcua.endpoint" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("expected ValueError")
 
 
 def test_unmapped_event_is_ignored():

@@ -57,7 +57,6 @@ async def create_rule(
         escalation_count=req.escalation_count,
         cooldown=req.cooldown,
     )
-    _alert_manager.add_rule(rule)
     record_audit(
         db,
         actor=current_user.username,
@@ -66,6 +65,7 @@ async def create_rule(
         after=req.model_dump(),
         request=request,
     )
+    _alert_manager.add_rule(rule)
     db.commit()
     return {"status": "ok", "rule": req.model_dump()}
 
@@ -81,7 +81,6 @@ async def delete_rule(
     """Delete an alert rule."""
     if _alert_manager is None:
         raise HTTPException(status_code=503, detail="Alert manager not initialized")
-    _alert_manager.remove_rule(sop_id, step_id)
     record_audit(
         db,
         actor=current_user.username,
@@ -89,6 +88,7 @@ async def delete_rule(
         target=f"{sop_id}/{step_id}",
         request=request,
     )
+    _alert_manager.remove_rule(sop_id, step_id)
     db.commit()
     return {"status": "deleted"}
 

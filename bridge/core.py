@@ -21,6 +21,11 @@ STATUS_CODES = {
 _MAX_COMPLETED_IDS = 10000
 
 
+def required_transports(rules: list["MappingRule"]) -> set[str]:
+    """Return the transports referenced by the configured mappings."""
+    return {rule.target.kind for rule in rules}
+
+
 @dataclass(frozen=True)
 class TagTarget:
     """A write tag plus the optional ack tag for one transport."""
@@ -28,10 +33,15 @@ class TagTarget:
     kind: str
     write: str | int
     ack: str | int | None = None
+    ack_mode: str = "level"  # "level" or "edge"
 
     def __post_init__(self):
         if self.kind not in {"opcua", "modbus"}:
             raise ValueError(f"Unsupported bridge transport: {self.kind}")
+        if self.ack_mode not in {"level", "edge"}:
+            raise ValueError(
+                f"Unsupported ack mode: {self.ack_mode}"
+            )
 
 
 @dataclass(frozen=True)
@@ -65,6 +75,8 @@ class PendingWrite:
     sink: str
     deadline: float
     attempts: int = 1
+    resolved: str | None = None
+    next_notify_at: float = 0.0
 
 
 class BridgeProcessor:
@@ -77,6 +89,7 @@ class BridgeProcessor:
         notifier,
         ack_timeout_seconds: float = 5.0,
         max_write_attempts: int = 3,
+        notify_retry_seconds: float = 1.0,
         clock=time.monotonic,
     ):
         self.rules = list(rules)
@@ -84,6 +97,7 @@ class BridgeProcessor:
         self.notifier = notifier
         self.ack_timeout_seconds = max(ack_timeout_seconds, 0.0)
         self.max_write_attempts = max(max_write_attempts, 1)
+        self.notify_retry_seconds = max(notify_retry_seconds, 0.0)
         self._clock = clock
         self._pending: dict[str, PendingWrite] = {}
         self._completed: set[str] = set()
@@ -117,6 +131,18 @@ class BridgeProcessor:
             return False
 
         value = STATUS_CODES.get(str(payload.get("status", "")).lower(), 0)
+
+        # Edge mode clears a sticky ack before writing the new status so a
+        # retained value from the previous event cannot acknowledge this one.
+        if (
+            rule.target.ack_mode == "edge"
+            and rule.target.ack is not None
+        ):
+            try:
+                client.write(rule.target.ack, 0)
+            except Exception as exc:
+                self._last_error = str(exc)
+
         written = False
         for _ in range(self.max_write_attempts):
             try:
@@ -128,6 +154,15 @@ class BridgeProcessor:
 
         if not written:
             self._failed += 1
+            try:
+                self.notifier.post_ack(
+                    event_id,
+                    rule.target.kind,
+                    "failed",
+                    {"error": self._last_error, "value": value},
+                )
+            except Exception as exc:
+                self._last_error = str(exc)
             return False
 
         self._pending[event_id] = PendingWrite(
@@ -146,16 +181,26 @@ class BridgeProcessor:
         results: list[dict] = []
 
         for event_id, pending in list(self._pending.items()):
-            if self._poll(pending.target):
-                if self._finish(pending, "acked", now):
-                    results.append(
-                        {"event_id": event_id, "status": "acked", "sink": pending.sink}
-                    )
-            elif now >= pending.deadline:
-                if self._finish(pending, "timeout", now):
-                    results.append(
-                        {"event_id": event_id, "status": "timeout", "sink": pending.sink}
-                    )
+            if pending.resolved is None:
+                if self._poll(pending.target):
+                    pending.resolved = "acked"
+                elif now >= pending.deadline:
+                    pending.resolved = "timeout"
+                else:
+                    continue
+                pending.next_notify_at = now
+
+            if now < pending.next_notify_at:
+                continue
+
+            if self._finish(pending, pending.resolved, now):
+                results.append(
+                    {
+                        "event_id": event_id,
+                        "status": pending.resolved,
+                        "sink": pending.sink,
+                    }
+                )
 
         return results
 
@@ -199,6 +244,9 @@ class BridgeProcessor:
             )
         except Exception as exc:
             self._last_error = str(exc)
+            pending.next_notify_at = (
+                self._clock() + self.notify_retry_seconds
+            )
             return False
 
         self._pending.pop(pending.event_id, None)

@@ -50,7 +50,6 @@ async def create_binding(
 ):
     if _manager is None:
         raise HTTPException(status_code=503, detail="Bindings not initialized")
-    _manager.upsert(binding)
     record_audit(
         db,
         actor=current_user.username,
@@ -59,6 +58,7 @@ async def create_binding(
         after=binding.model_dump(),
         request=request,
     )
+    _manager.upsert(binding)
     db.commit()
     if _on_change:
         _on_change()
@@ -75,8 +75,6 @@ async def delete_binding(
 ):
     if _manager is None:
         raise HTTPException(status_code=503, detail="Bindings not initialized")
-    if not _manager.delete(camera_id, sop_id):
-        raise HTTPException(status_code=404, detail="Binding not found")
     record_audit(
         db,
         actor=current_user.username,
@@ -85,6 +83,8 @@ async def delete_binding(
         detail={"sop_id": sop_id},
         request=request,
     )
+    if not _manager.delete(camera_id, sop_id):
+        raise HTTPException(status_code=404, detail="Binding not found")
     db.commit()
     if _on_change:
         _on_change()

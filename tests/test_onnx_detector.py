@@ -156,6 +156,56 @@ def test_onnx_falls_back_to_numeric_class_names(tmp_path):
     assert result.detections[0].class_name == "0"
 
 
+def test_onnx_strict_mode_requires_class_names_sidecar(tmp_path):
+    model = tmp_path / "model.onnx"
+    model.write_bytes(b"fake-onnx")
+    session = FakeSession(_raw_output([(32, 32, 8, 8, (0.9,))]))
+    config = SimpleNamespace(
+        onnx_model_path=str(model),
+        onnx_class_names_path="",
+        confidence_threshold=0.5,
+        inference_provider="CPUExecutionProvider",
+        inference_strict=True,
+    )
+    detector = OnnxDetector(config=config, session_factory=lambda p, pr: session)
+
+    with pytest.raises(RuntimeError, match="Class names"):
+        detector.load_model()
+
+
+def test_onnx_end_to_end_uses_numeric_names_when_sidecar_is_short(tmp_path):
+    output = np.array(
+        [
+            [10, 10, 20, 20, 0.9, 0],
+            [30, 30, 40, 40, 0.8, 1],
+        ],
+        dtype=np.float32,
+    )[None, ...]
+    detector = _make_detector(
+        tmp_path, FakeSession(output), names=["person"]
+    )
+    result = detector.detect(np.zeros((64, 64, 3), dtype=np.uint8))
+
+    assert [(det.class_name, det.bbox) for det in result.detections] == [
+        ("person", (10, 10, 20, 20)),
+        ("1", (30, 30, 40, 40)),
+    ]
+
+
+def test_onnx_large_anchor_output_is_not_mistaken_for_end_to_end(tmp_path):
+    predictions = np.zeros((1001, 6), dtype=np.float32)
+    predictions[0] = [32, 32, 16, 16, 0.9, 0.1]
+    predictions[1] = [10, 10, 4, 4, 0.1, 0.8]
+    detector = _make_detector(
+        tmp_path, FakeSession(predictions[None, ...]), names=["person", "tool"]
+    )
+    result = detector.detect(np.zeros((64, 64, 3), dtype=np.uint8))
+
+    by_name = {det.class_name: det for det in result.detections}
+    assert by_name["person"].bbox == (24, 24, 40, 40)
+    assert by_name["tool"].bbox == (8, 8, 12, 12)
+
+
 def test_onnx_malformed_names_sidecar_falls_back_to_numeric(tmp_path):
     model = tmp_path / "model.onnx"
     model.write_bytes(b"fake-onnx")

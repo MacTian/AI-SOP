@@ -574,6 +574,10 @@ export SOP_INFERENCE_BACKEND=onnx
 export SOP_INFERENCE_STRICT=true   # optional: fail instead of mock fallback
 ```
 
+Strict mode also requires the class-name sidecar: a missing or malformed
+sidecar raises instead of silently producing numeric class names (which would
+prevent every SOP rule from matching).
+
 Benchmark both runtimes on the same video:
 
 ```bash
@@ -640,7 +644,10 @@ python -m bridge.main
 With Docker: `docker compose --profile bridge up`. The monitor service must
 set `SOP_MQTT_BROKER` so events reach the bridge. Each event is written once:
 the bridge deduplicates by `event_id`, tracks pending acks, and posts
-`acked` or `timeout` exactly once.
+`acked` or `timeout` exactly once; write failures after retries are reported
+as `failed`. If the PLC keeps its ack tag at `1` until the next event, set
+`ack_mode: edge` on the mapping so the bridge clears the tag before writing a
+new status.
 
 **Safety:** this bridge is not a safety-rated interlock. Validate tag
 mapping, ack semantics, and failure behavior for the specific plant before

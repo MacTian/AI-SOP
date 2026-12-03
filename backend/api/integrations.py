@@ -49,13 +49,19 @@ def require_ack_auth(
             detail="Missing token",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return _get_user_from_token(bearer_token, db)
+
+    user = _get_user_from_token(bearer_token, db)
+    if user.role not in {"admin", "operator"}:
+        raise HTTPException(
+            status_code=403, detail="Insufficient role"
+        )
+    return user
 
 
 class AckRequest(BaseModel):
     event_id: str = Field(min_length=1)
     sink: str = Field(min_length=1)
-    status: Literal["pending", "acked", "timeout"] = "acked"
+    status: Literal["pending", "acked", "timeout", "failed"] = "acked"
     detail: dict = Field(default_factory=dict)
 
 
