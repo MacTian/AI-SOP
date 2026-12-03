@@ -1,0 +1,37 @@
+# Example bridge configuration. Copy to bridge/config.yaml and edit.
+ack_timeout_seconds: 5
+max_write_attempts: 3
+
+mqtt:
+  host: localhost
+  port: 1883
+  topic: ai-sop/events
+  username: ""
+  password: ""
+
+backend:
+  url: http://localhost:8000
+  # Set BRIDGE_ACK_TOKEN in the environment instead of committing secrets.
+  ack_token: ""
+
+opcua:
+  endpoint: "opc.tcp://192.168.1.10:4840"
+  write_node: "ns=2;s=AI_SOP.STEP_STATUS"
+  ack_node: "ns=2;s=AI_SOP.STEP_ACK"
+
+modbus:
+  host: ""            # leave empty to disable Modbus
+  port: 502
+  unit: 1
+  write_register: 100
+  ack_register: 101
+
+mappings:
+  - sop_id: "*"
+    step_id: "*"
+    statuses: [completed, timeout, error]
+    target: opcua
+  # - sop_id: assembly_line_1
+  #   step_id: "*"
+  #   statuses: [completed]
+  #   target: modbus

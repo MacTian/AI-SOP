@@ -4,6 +4,13 @@
 
 ### Added
 
+- Stable `event_id` on SOP events and envelopes so retries/replays are
+  idempotent for downstream PLCs.
+- Integration acknowledgement contract: `integration_acks` storage plus
+  authenticated `POST/GET /api/integrations/acks`, with optional device token.
+- Optional `bridge/` sidecar: MQTT → OPC UA / Modbus tag writes, pending-ack
+  tracking, timeout reporting, event deduplication, and a configurable
+  status-code mapping.
 - Vendor RTSP URI presets for Hikvision, Dahua, and Hikrobot, including
   channel/profile mapping, credential encoding, and redacted labels.
 - Explicit `SOP_CAMERA_ENABLED`, `SOP_CAMERA_RTSP_TRANSPORT`, and

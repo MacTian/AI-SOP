@@ -1,0 +1,98 @@
+"""MQTT → OPC UA / Modbus bridge entry point."""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+
+from bridge.clients import ModbusTagClient, OpcUaTagClient
+from bridge.config import load_config
+from bridge.core import BridgeProcessor
+from bridge.notifier import HttpAckNotifier
+
+logger = logging.getLogger(__name__)
+
+
+def build_processor(config) -> BridgeProcessor:
+    clients: dict[str, object] = {}
+
+    if config.opcua_endpoint and config.opcua_write_node:
+        opcua = OpcUaTagClient(config.opcua_endpoint)
+        opcua.connect()
+        clients["opcua"] = opcua
+
+    if config.modbus_host and config.modbus_write_register is not None:
+        modbus = ModbusTagClient(
+            config.modbus_host,
+            port=config.modbus_port,
+            unit=config.modbus_unit,
+        )
+        modbus.connect()
+        clients["modbus"] = modbus
+
+    notifier = HttpAckNotifier(
+        config.backend_url,
+        token=config.ack_token,
+    )
+    return BridgeProcessor(
+        config.rules,
+        clients,
+        notifier,
+        ack_timeout_seconds=config.ack_timeout_seconds,
+        max_write_attempts=config.max_write_attempts,
+    )
+
+
+def main() -> int:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    config = load_config()
+    processor = build_processor(config)
+
+    import paho.mqtt.client as mqtt
+
+    client = mqtt.Client()
+    if config.mqtt_username:
+        client.username_pw_set(
+            config.mqtt_username, config.mqtt_password or ""
+        )
+
+    def on_message(_client, _userdata, message):
+        try:
+            envelope = json.loads(message.payload.decode("utf-8"))
+            payload = envelope.get("payload")
+            if isinstance(payload, dict):
+                accepted = processor.handle_event(payload)
+                if accepted:
+                    logger.info(
+                        f"Wrote tag for event {payload.get('event_id')}"
+                    )
+        except Exception:
+            logger.exception("Failed to process bridge event")
+
+    client.on_message = on_message
+    client.connect(config.mqtt_host, config.mqtt_port)
+    client.subscribe(config.mqtt_topic, qos=1)
+    client.loop_start()
+
+    logger.info(
+        f"Bridge listening on {config.mqtt_host}:{config.mqtt_port} "
+        f"topic={config.mqtt_topic}"
+    )
+    try:
+        while True:
+            processor.tick()
+            time.sleep(1.0)
+    except KeyboardInterrupt:
+        logger.info("Bridge stopping")
+    finally:
+        client.loop_stop()
+        client.disconnect()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

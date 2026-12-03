@@ -11,6 +11,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
+from uuid import uuid4
 
 logger = logging.getLogger(__name__)
 
@@ -180,6 +181,9 @@ class EventDispatcher:
         ]
 
     def emit(self, event_type: str, payload: dict) -> bool:
+        # Assign identity once at fan-out so retries, replays, and every sink
+        # observe the same event_id.
+        payload.setdefault("event_id", uuid4().hex)
         if not self._workers:
             return True
         results = [
@@ -299,6 +303,7 @@ class MQTTSink:
 
 def build_envelope(event_type: str, payload: dict) -> dict:
     return {
+        "event_id": payload.get("event_id") or uuid4().hex,
         "event_type": event_type,
         "source": "ai-sop-monitor",
         "timestamp": datetime.now(timezone.utc).isoformat(),

@@ -152,16 +152,16 @@
 
 #### 任务
 
-- [ ] 事件身份（先做，独立可合并）
+- [x] 事件身份（先做，独立可合并）
   - `SopEvent` 增加 `event_id`（UUID），`to_dict()` 与信封都携带
   - 重试/重放保持同一 `event_id`
   - 测试：同事件多次投递 ID 不变
-- [ ] 入站 ack 契约
+- [x] 入站 ack 契约
   - 新增 `integration_acks` 表：`event_id`（唯一）、`sink`、`status`（pending/acked/timeout）、`acked_at`、`detail`
   - `POST /api/integrations/acks`（设备 token 或 HMAC 认证），重复 ack 幂等
   - `GET /api/integrations/acks`（认证）供运维/前端查询
   - 可选：ack 到达时广播 WebSocket
-- [ ] Bridge 服务 `bridge/`（独立入口与依赖文件）
+- [x] Bridge 服务 `bridge/`（独立入口与依赖文件）
   - 输入：MQTT 订阅或 Webhook 接收，事件校验/去重
   - 映射：`{sop_id, step_id, step_status}` → node-id / 寄存器，映射表用 YAML 配置
   - OPC UA：`asyncua` 写 tag；订阅/轮询 ack tag
@@ -169,14 +169,14 @@
   - 状态机：pending → acked / timeout；仅未 ack 事件按退避重投；`event_id` 去重
   - 健康检查与指标（连接状态、pending 数、ack 延迟、写失败）
   - 优雅退出
-- [ ] 部署
+- [x] 部署
   - `docker-compose.yml` 增加 `profiles: ["bridge"]` 服务
   - bridge 使用独立 requirements，不进主应用
-- [ ] 测试
+- [x] 测试
   - bridge core 用 fake OPC UA/Modbus client：映射、ack、超时、去重
   - 后端 ack API：401 / 200 / 重复 ack 幂等
   - 事件重放保持 `event_id`
-- [ ] 文档
+- [x] 文档
   - 集成指南：tag 映射示例、ack 时序图、安全声明（**不是安全级联锁接口**）
   - 双语 README 集成章节
 

@@ -1,0 +1,23 @@
+"""Integration acknowledgement ORM model."""
+
+from datetime import datetime, timezone
+
+from sqlalchemy import Column, DateTime, Integer, JSON, String
+
+from backend.models.database import Base
+
+
+class IntegrationAck(Base):
+    """Acknowledgement state for an externally delivered SOP event."""
+
+    __tablename__ = "integration_acks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    event_id = Column(String, unique=True, index=True, nullable=False)
+    sink = Column(String, nullable=False)
+    status = Column(String, nullable=False, default="pending")
+    detail = Column(JSON, default=dict)
+    created_at = Column(
+        DateTime, default=lambda: datetime.now(timezone.utc)
+    )
+    acked_at = Column(DateTime, nullable=True)

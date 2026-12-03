@@ -19,5 +19,19 @@ services:
       - /dev/video0:/dev/video0
     restart: unless-stopped
 
+  sop-bridge:
+    build:
+      context: .
+      dockerfile: bridge/Dockerfile
+    profiles: ["bridge"]
+    environment:
+      - BRIDGE_CONFIG=/app/bridge/config.yaml
+      - BRIDGE_ACK_TOKEN=${SOP_INTEGRATION_ACK_TOKEN:-}
+    volumes:
+      - ./bridge/config.yaml:/app/bridge/config.yaml:ro
+    depends_on:
+      - sop-monitor
+    restart: unless-stopped
+
 volumes:
   sop-db:

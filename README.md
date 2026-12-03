@@ -76,6 +76,7 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 - **Video Benchmark CLI** — Reproducible latency and throughput reports from recorded video
 - **Signed Webhooks** — HMAC-SHA256 signed event delivery with `X-AI-SOP-Signature`
 - **MQTT Events** — Optional MQTT publishing for MES, PLC bridges, or external automation
+- **OPC UA / Modbus Bridge** — Optional sidecar maps SOP events to PLC tags, waits for an acknowledgement, and reports ack/timeout back through `POST /api/integrations/acks`
 - **Non-Blocking Event Delivery** — One bounded queue per sink keeps slow Webhooks/MQTT away from camera inference
 - **Retry and Dead-Letter Accounting** — Exponential retry, dropped-event counts, queue depth, and dead-letter metrics
 - **Durable Dead-Letter Replay** — Failed events persist to JSONL and can be inspected, replayed, or deleted
@@ -491,6 +492,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_MQTT_TOPIC` | ai-sop/events | MQTT event topic |
 | `SOP_MQTT_USERNAME` | "" | MQTT username |
 | `SOP_MQTT_PASSWORD` | "" | MQTT password |
+| `SOP_INTEGRATION_ACK_TOKEN` | "" | Optional device token accepted by `POST /api/integrations/acks` |
 | `SOP_EVENT_QUEUE_SIZE` | 1000 | Maximum queued events per external sink |
 | `SOP_EVENT_MAX_ATTEMPTS` | 3 | Delivery attempts before dead-lettering |
 | `SOP_EVENT_RETRY_BASE_SECONDS` | 1 | Initial exponential-backoff delay |
@@ -578,6 +580,49 @@ python3 scripts/benchmark.py sample.mp4 --backend onnx --output onnx.json
 Hand-landmark gestures, LSTM training, and the temporal model require
 `requirements.txt` (PyTorch). When no temporal model is configured, the app
 starts without importing torch.
+
+## PLC / OPC UA / Modbus Bridge
+
+The optional `bridge/` service consumes `sop_event` envelopes from MQTT,
+writes a status code to an OPC UA node or Modbus holding register, waits for a
+PLC acknowledgement, and posts the result back to the monitor:
+
+| Status | Code |
+|--------|------|
+| detected | 0 |
+| completed | 1 |
+| timeout | 2 |
+| error | 3 |
+| skipped | 4 |
+
+Flow:
+
+```
+monitor → MQTT (SOP_MQTT_BROKER) → bridge → PLC tag
+                                      ↓
+                              ack tag polled
+                                      ↓
+                 POST /api/integrations/acks (device token or JWT)
+```
+
+Run it:
+
+```bash
+cp bridge/config.example.yaml bridge/config.yaml
+# edit OPC UA nodes / Modbus registers and the mappings
+export BRIDGE_ACK_TOKEN=device-secret
+export SOP_INTEGRATION_ACK_TOKEN=device-secret   # on the monitor service
+python -m bridge.main
+```
+
+With Docker: `docker compose --profile bridge up`. The monitor service must
+set `SOP_MQTT_BROKER` so events reach the bridge. Each event is written once:
+the bridge deduplicates by `event_id`, tracks pending acks, and posts
+`acked` or `timeout` exactly once.
+
+**Safety:** this bridge is not a safety-rated interlock. Validate tag
+mapping, ack semantics, and failure behavior for the specific plant before
+connecting any machine actuator.
 
 ## Default Account
 

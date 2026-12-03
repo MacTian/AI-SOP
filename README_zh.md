@@ -76,6 +76,7 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 - **视频基准测试** — 对录制视频生成可复现的延迟和吞吐报告
 - **签名 Webhook** — 使用 HMAC-SHA256 和 `X-AI-SOP-Signature` 发送事件
 - **MQTT 事件** — 可选发布到 MQTT，用于 MES、PLC 网桥或外部自动化
+- **OPC UA / Modbus 桥接** — 可选 sidecar 将 SOP 事件映射到 PLC tag，等待确认后通过 `POST /api/integrations/acks` 回写 ack/timeout
 - **非阻塞事件投递** — 每个 Sink 使用独立有界队列，慢 Webhook/MQTT 不会阻塞摄像头推理
 - **重试与死信统计** — 指数退避重试、丢弃计数、队列深度和死信指标
 - **持久化死信重放** — 失败事件写入 JSONL，可查询、重放或删除
@@ -481,6 +482,7 @@ steps:
 | `SOP_MQTT_TOPIC` | ai-sop/events | MQTT 事件主题 |
 | `SOP_MQTT_USERNAME` | "" | MQTT 用户名 |
 | `SOP_MQTT_PASSWORD` | "" | MQTT 密码 |
+| `SOP_INTEGRATION_ACK_TOKEN` | "" | `POST /api/integrations/acks` 接受的设备 token（可选） |
 | `SOP_EVENT_QUEUE_SIZE` | 1000 | 每个外部 Sink 的最大排队事件数 |
 | `SOP_EVENT_MAX_ATTEMPTS` | 3 | 事件进入死信前的最大投递次数 |
 | `SOP_EVENT_RETRY_BASE_SECONDS` | 1 | 指数退避初始延迟 |
@@ -562,6 +564,46 @@ python3 scripts/benchmark.py sample.mp4 --backend onnx --output onnx.json
 
 手部关键点手势、LSTM 训练与时序模型需要 `requirements.txt`（PyTorch）。
 未配置时序模型时，应用启动不会导入 torch。
+
+## PLC / OPC UA / Modbus 桥接
+
+可选的 `bridge/` 服务从 MQTT 订阅 `sop_event`，把状态码写入 OPC UA 节点或
+Modbus 保持寄存器，等待 PLC 确认，再把结果回写到监控服务：
+
+| 状态 | 码值 |
+|------|------|
+| detected | 0 |
+| completed | 1 |
+| timeout | 2 |
+| error | 3 |
+| skipped | 4 |
+
+流程：
+
+```
+monitor → MQTT (SOP_MQTT_BROKER) → bridge → PLC tag
+                                      ↓
+                              轮询 ack tag
+                                      ↓
+                 POST /api/integrations/acks（设备 token 或 JWT）
+```
+
+运行方式：
+
+```bash
+cp bridge/config.example.yaml bridge/config.yaml
+# 修改 OPC UA 节点 / Modbus 寄存器与 mappings
+export BRIDGE_ACK_TOKEN=device-secret
+export SOP_INTEGRATION_ACK_TOKEN=device-secret   # 监控服务侧
+python -m bridge.main
+```
+
+Docker：`docker compose --profile bridge up`。监控服务需设置
+`SOP_MQTT_BROKER` 才能把事件发到 bridge。每个事件只写一次：bridge 按
+`event_id` 去重、跟踪 pending ack，并只回写一次 `acked` 或 `timeout`。
+
+**安全声明：** 该桥接不是安全级联锁。接入任何执行机构前，必须按具体工厂
+验证 tag 映射、确认语义与故障行为。
 
 ## 默认账户
 

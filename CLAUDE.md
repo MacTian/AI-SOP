@@ -101,6 +101,7 @@ bash scripts/run_frontend.sh
 | `SOP_SECRET_KEY` | (内置默认) | JWT 签名密钥 |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | JWT 过期时间 |
 | `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | 默认管理员密码 |
+| `SOP_INTEGRATION_ACK_TOKEN` | "" | ack API 的设备 token（可选） |
 
 ## High-Level Architecture
 
@@ -176,6 +177,7 @@ backend/
 │   └── analyzer.py           # 步骤自动识别
 └── models/                    # 数据模型
     ├── database.py           # SQLite 初始化、迁移、种子数据
+    ├── integration_ack.py    # 外部事件确认状态 (pending/acked/timeout)
     ├── record.py             # OperationRecord ORM
     └── user.py               # User ORM
 ```
@@ -250,10 +252,12 @@ SOP 定义文件存放在 `sop_definitions/`，模板存放在 `sop_definitions/
 7. **双模交付**: FastAPI 同时服务 REST API 和构建后的 Vue SPA (catch-all 路由)
 8. **推理后端工厂**: `create_detector()` 按 `SOP_INFERENCE_BACKEND` 分派 torch/onnx；新增后端实现 `DetectorBackend` 协议即可，不侵入采集/规则链路
 9. **可选 PyTorch**: LSTM/temporal 的 torch 导入均为懒加载；未配置时序模型时应用启动不加载 torch，支持 ONNX-only 部署 (`requirements-onnx.txt`)
+10. **事件幂等**: `EventDispatcher.emit` 为首个 payload 分配 `event_id`，重试/重放保持不变；外部 ack 通过 `/api/integrations/acks` 回写
+11. **独立 PLC 桥接**: `bridge/` 消费 MQTT 事件，写 OPC UA/Modbus tag 并按 `event_id` 去重；主应用不引入工业协议依赖
 
 ## Test Structure
 
-231 个测试，覆盖 25 个测试文件：
+264 个测试，覆盖 29 个测试文件：
 
 | 文件 | 数量 | 覆盖范围 |
 |------|------|----------|
@@ -271,6 +275,10 @@ SOP 定义文件存放在 `sop_definitions/`，模板存放在 `sop_definitions/
 | `test_detector_factory.py` | 6 | 后端工厂分派、协议一致性 |
 | `test_onnx_detector.py` | 12 | 解码、letterbox、NMS、严格模式、mock 降级 |
 | `test_torch_optional.py` | 2 | 无 torch 启动验证 |
+| `test_event_identity.py` | 4 | event_id 稳定性与信封 |
+| `test_integration_acks.py` | 6 | ack 存储、幂等、设备 token |
+| `test_bridge.py` | 9 | 映射、去重、ack/超时、通知 |
+| `test_camera_presets.py` | 12 | 厂商 URI、RTSP 选项、禁用开关 |
 
 测试夹具定义在 `tests/conftest.py` (TestClient, auth_headers, sample_sop_data)。
 

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from uuid import uuid4
 
 
 @dataclass
@@ -15,9 +16,11 @@ class SopEvent:
     details: dict = field(default_factory=dict)
     camera_id: str = "default"
     timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    event_id: str = field(default_factory=lambda: uuid4().hex)
 
     def to_dict(self) -> dict:
         return {
+            "event_id": self.event_id,
             "sop_id": self.sop_id,
             "step_id": self.step_id,
             "step_name": self.step_name,

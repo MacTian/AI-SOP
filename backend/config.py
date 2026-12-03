@@ -91,6 +91,7 @@ class Settings(BaseSettings):
     dead_letter_path: str = str(
         Path(__file__).parent.parent / "dead_letters.jsonl"
     )
+    integration_ack_token: str = ""  # optional device token for POST /acks
 
     @field_validator("camera_rtsp_transport", mode="before")
     @classmethod
