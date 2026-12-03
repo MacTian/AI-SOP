@@ -10,7 +10,10 @@ _TEST_DB = tempfile.NamedTemporaryFile(
     prefix="ai-sop-test-", suffix=".db", delete=False
 )
 _TEST_DB.close()
-os.environ.setdefault("SOP_DATABASE_URL", f"sqlite:///{_TEST_DB.name}")
+# Keep PostgreSQL CI runs (explicit opt-in URL) but never reuse a developer
+# SQLite database for tests.
+if not os.environ.get("SOP_DATABASE_URL", "").startswith("postgresql"):
+    os.environ["SOP_DATABASE_URL"] = f"sqlite:///{_TEST_DB.name}"
 
 
 def _remove_test_db():
