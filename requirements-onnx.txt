@@ -10,6 +10,7 @@ aiofiles>=23.0.0
 python-multipart>=0.0.6
 pyyaml>=6.0
 sqlalchemy>=2.0.0
+alembic>=1.13
 psycopg[binary]>=3.1  # PostgreSQL deployments (SOP_DATABASE_URL)
 onnxruntime>=1.17.0
 python-jose[cryptography]>=3.3.0

@@ -659,8 +659,18 @@ SQLite 上通过触发器拒绝 `audit_events` 的 `UPDATE`/`DELETE`。PostgreSQ
 ### PostgreSQL
 
 设置 `SOP_DATABASE_URL=postgresql+psycopg://user:pass@host:5432/sop` 并安装
-`requirements.txt` 依赖。应用启动时会创建缺失的表；生产环境应把 schema
-变更作为独立的、可评审的迁移步骤执行，而不是依赖启动期 DDL。
+`requirements.txt` 依赖。生产实例启动前先用 Alembic 应用 schema：
+
+```bash
+alembic upgrade head
+```
+
+首个 revision（`0001_initial`）创建 users、operation_records、
+integration_acks、audit_events 以及 SQLite 追加式触发器。应用启动仍会为
+试点/SQLite 创建缺失表；生产升级应使用经过评审的 Alembic revision。
+
+已有 SQLite 试点数据迁移到 PostgreSQL，请按
+[SQLite → PostgreSQL 迁移指南](docs/deployment/postgres-migration.md) 操作。
 
 ## 默认账户
 

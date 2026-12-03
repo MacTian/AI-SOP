@@ -196,7 +196,7 @@
 
 #### 5a 任务
 
-- [ ] 引入 Alembic
+- [x] 引入 Alembic
   - 首个 revision 固化现有 `users` / `operation_records`
   - `init_db` 改为部署期 `alembic upgrade head`；删除 `_run_migrations`
   - `create_all` 仅保留给临时测试库
@@ -213,7 +213,7 @@
   - `get_db` override + 事务回滚；每测试独立用户/token
   - 修复 `test_api.py:210-235` 直接 `SessionLocal`
   - CI 增加 postgres service 与 marker 任务
-- [ ] 一次性 SQLite → PG 数据搬迁脚本 + 备份/恢复文档
+- [x] 一次性 SQLite → PG 数据搬迁脚本 + 备份/恢复文档
 
 #### 5b 任务
 

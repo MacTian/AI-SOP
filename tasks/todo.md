@@ -37,7 +37,7 @@
 - PostgreSQL：`SOP_DATABASE_URL` 条件化 engine（pool_pre_ping/池参数）、timezone-aware DateTime、psycopg 依赖、CI 增加 postgres:16 冒烟任务。
 - 测试隔离：conftest 在导入前指向临时 SQLite；CI 显式 `SOP_CAMERA_ENABLED=false`。
 - 验证：271 通过 + 1 个 PG 冒烟（CI opt-in）；本地以 `SOP_CAMERA_ENABLED=false` 复跑通过。
-- 待办：引入 Alembic 管理 schema；SQLite → PostgreSQL 一次性数据搬迁脚本。
+- Alembic 基线（0001_initial）与 SQLite → PostgreSQL 搬迁脚本已完成；迁移指南见 `docs/deployment/postgres-migration.md`。
 
 ### M5 完成记录（2026-12-04）
 

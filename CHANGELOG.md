@@ -21,6 +21,11 @@
 - Append-only audit trail (`audit_events`) with before/after payloads, IP/UA,
   SHA-256 hash-chain verification, and SQLite triggers rejecting updates and
   deletes.
+- Alembic baseline migration (`0001_initial`) covering users, operation
+  records, integration acks, audit events, and SQLite append-only triggers.
+- SQLite → PostgreSQL data migration helper (`scripts/migrate_sqlite_to_postgres.py`)
+  that preserves IDs, refuses non-empty targets, and resets PG sequences,
+  with a backup/verify/rollback guide.
 - Opt-in PostgreSQL CI smoke test and an isolated temporary SQLite database
   for the test suite.
 - Stable `event_id` on SOP events and envelopes so retries/replays are
