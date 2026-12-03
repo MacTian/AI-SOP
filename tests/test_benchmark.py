@@ -64,3 +64,22 @@ def test_benchmark_video_reports_latency_and_throughput(monkeypatch):
     assert result["detections"]["avg_per_frame"] == 1.0
     assert result["latency_ms"]["avg"] == 10.0
     assert result["throughput"]["processed_fps"] >= 0
+
+
+def test_benchmark_video_includes_runtime_metadata(monkeypatch):
+    from backend.evaluation import benchmark as benchmark_module
+
+    monkeypatch.setattr(benchmark_module.cv2, "VideoCapture", FakeCapture)
+
+    result = benchmark_video(
+        "line.mp4",
+        FakeDetector(),
+        sample_fps=2.0,
+        max_frames=1,
+        runtime={"backend": "onnx", "provider": "CPUExecutionProvider"},
+    )
+
+    assert result["runtime"] == {
+        "backend": "onnx",
+        "provider": "CPUExecutionProvider",
+    }

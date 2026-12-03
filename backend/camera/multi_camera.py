@@ -7,7 +7,7 @@ from typing import Callable
 from backend.config import settings
 from backend.camera.capture import CameraCapture
 from backend.camera.source import CameraSource
-from backend.inference.detector import Detector
+from backend.inference.factory import create_detector
 from backend.inference.engine import InferenceEngine
 
 logger = logging.getLogger(__name__)
@@ -55,7 +55,7 @@ class MultiCameraManager:
             camera = CameraCapture(device=source)
             engine = InferenceEngine(
                 camera,
-                Detector(),
+                create_detector(),
                 camera_id=camera_id,
             )
 

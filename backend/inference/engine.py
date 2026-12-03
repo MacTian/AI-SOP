@@ -9,7 +9,9 @@ import numpy as np
 from backend.config import settings
 from backend.camera.capture import CameraCapture
 from backend.camera.preprocessor import ImagePreprocessor
-from backend.inference.detector import Detector, DetectionResult
+from backend.inference.base import DetectorBackend
+from backend.inference.factory import create_detector
+from backend.inference.types import DetectionResult
 from backend.observability.metrics import metrics
 
 logger = logging.getLogger(__name__)
@@ -25,13 +27,13 @@ class InferenceEngine:
     def __init__(
         self,
         camera: CameraCapture,
-        detector: Detector | None = None,
+        detector: DetectorBackend | None = None,
         camera_id: str = "default",
     ):
         self.camera = camera
         self.camera_id = camera_id
         self.preprocessor = ImagePreprocessor()
-        self.detector = detector or Detector()
+        self.detector = detector or create_detector()
 
         self._latest_frame: np.ndarray | None = None
         self._latest_result: DetectionResult | None = None

@@ -22,19 +22,25 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies
-COPY requirements.txt ./
+COPY requirements.txt requirements-onnx.txt ./
 ARG PIP_INDEX_URL=https://pypi.org/simple
+ARG INFERENCE_BACKEND=torch
 RUN pip install --no-cache-dir --index-url "$PIP_INDEX_URL" \
     fastapi uvicorn[standard] opencv-python-headless numpy \
     pydantic pydantic-settings aiofiles python-multipart \
     pyyaml sqlalchemy \
     python-jose[cryptography] passlib[bcrypt] paho-mqtt \
-    filelock typing-extensions sympy networkx jinja2 fsspec pillow nvidia-ml-py \
-    && pip install --no-cache-dir \
-        --index-url https://download.pytorch.org/whl/cpu \
-        torch torchvision \
-    && pip install --no-cache-dir --index-url "$PIP_INDEX_URL" \
-        ultralytics mediapipe
+    && if [ "$INFERENCE_BACKEND" = "onnx" ]; then \
+        pip install --no-cache-dir --index-url "$PIP_INDEX_URL" onnxruntime; \
+    else \
+        pip install --no-cache-dir --index-url "$PIP_INDEX_URL" \
+            filelock typing-extensions sympy networkx jinja2 fsspec pillow nvidia-ml-py \
+        && pip install --no-cache-dir \
+            --index-url https://download.pytorch.org/whl/cpu \
+            torch torchvision \
+        && pip install --no-cache-dir --index-url "$PIP_INDEX_URL" \
+            ultralytics mediapipe; \
+    fi
 
 # Copy backend code
 COPY backend/ backend/
@@ -50,6 +56,7 @@ RUN mkdir -p screenshots data
 # Environment
 ENV SOP_CAMERA_DEVICE=0
 ENV SOP_MODEL_PATH=yolo26n.pt
+ENV SOP_INFERENCE_BACKEND=${INFERENCE_BACKEND}
 ENV SOP_DATABASE_URL=sqlite:///./sop_monitor.db
 ENV PYTHONUNBUFFERED=1
 

@@ -1,3 +1,24 @@
+# Phase 5: P1 工业集成（规划中）
+
+详细计划：`docs/superpowers/plans/2026-12-03-p1-industrial-integration.md`
+
+- [x] M1 — P1-1 ONNX Runtime 部署路径 ✅
+- [ ] M2 — P1-4 海康/大华/华睿 RTSP 预设
+
+### M1 完成记录（2026-12-03）
+
+- 新增 `DetectorBackend` 协议与 `create_detector()` 工厂，替换 4 处直接 `Detector()` 构造。
+- ONNX 适配器：letterbox、raw/端到端输出解码、per-class NMS、类名 sidecar、Provider 校验、strict 模式。
+- torch 懒加载：未配置时序模型时应用启动不导入 torch（子进程验证）。
+- 新增 `requirements-onnx.txt`、`scripts/export_onnx.py`、benchmark `--backend/--provider/--device` 与 runtime 元数据。
+- 验证：231 个测试通过；真实 onnxruntime 1.23.2 + 微型 ONNX 模型端到端；benchmark CLI 实跑。
+- 待补：真实 YOLO26 导出模型的数值对齐（需下载/导出权重，放在 M2 前完成）。
+- [ ] M3 — P1-3 OPC UA / Modbus TCP bridge
+- [ ] M4 — P1-5 PostgreSQL + RBAC + 不可变审计
+- [ ] M5 — P1-2 RKNN / TensorRT 适配器（硬件就绪后）
+
+---
+
 # Phase 4 完善计划
 
 ## P4-1: 用户认证（JWT） ✅

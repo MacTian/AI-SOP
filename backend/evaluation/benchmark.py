@@ -15,8 +15,13 @@ def benchmark_video(
     sample_fps: float = 2.0,
     max_frames: int = 500,
     preprocessor=None,
+    runtime: dict | None = None,
 ) -> dict:
-    """Run an object detector over sampled video frames."""
+    """Run an object detector over sampled video frames.
+
+    ``runtime`` records the backend/provider/device identity so reports from
+    PyTorch, ONNX, and edge runtimes can be compared directly.
+    """
     capture = cv2.VideoCapture(str(video_path))
     if not capture.isOpened():
         raise ValueError(f"Failed to open video: {video_path}")
@@ -56,6 +61,7 @@ def benchmark_video(
 
     elapsed = max(time.perf_counter() - started, 0.001)
     return {
+        "runtime": dict(runtime or {}),
         "video": {
             "path": str(video_path),
             "fps": round(fps, 3),

@@ -1,0 +1,16 @@
+# Core runtime for ONNX-only deployments (no PyTorch/ultralytics).
+# Hand-landmark gestures and LSTM training require requirements.txt instead.
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+opencv-python-headless>=4.8.0
+numpy>=1.24.0
+pydantic>=2.0.0
+pydantic-settings>=2.0.0
+aiofiles>=23.0.0
+python-multipart>=0.0.6
+pyyaml>=6.0
+sqlalchemy>=2.0.0
+onnxruntime>=1.17.0
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+paho-mqtt>=2.0.0

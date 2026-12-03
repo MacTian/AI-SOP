@@ -134,7 +134,9 @@ def test_start_creates_one_detector_per_camera(monkeypatch):
         def get_annotated_frame(self):
             return None
 
-    monkeypatch.setattr(multi_camera, "Detector", FakeDetector)
+    monkeypatch.setattr(
+        multi_camera, "create_detector", lambda: FakeDetector()
+    )
     monkeypatch.setattr(multi_camera, "CameraCapture", FakeCamera)
     monkeypatch.setattr(multi_camera, "InferenceEngine", FakeEngine)
 
