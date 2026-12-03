@@ -1,10 +1,19 @@
 """Role-based access control and immutable audit tests."""
 
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
 from backend.config import settings
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _cleanup_rbac_sops():
+    """Remove SOP files created under the repository by these tests."""
+    yield
+    for path in Path(settings.sop_dir).glob("rbac_*.yaml"):
+        path.unlink(missing_ok=True)
 
 
 def _login(client, username, password):
