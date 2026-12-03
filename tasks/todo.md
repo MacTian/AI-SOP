@@ -57,6 +57,15 @@
 - [x] P2-4 插件 SDK 文档：`docs/plugin-sdk.md`
 - [ ] P2-3 多站点管理：设计稿 `docs/superpowers/plans/2026-12-04-p2-multi-site-design.md`，需先确定租户/拓扑
 
+### 审查修复记录（2026-12-04）
+
+- 审计链并发：进程内锁 + `prev_hash` 唯一索引 + savepoint 重试；并发测试通过。
+- ACK 权限：viewer 写 ACK 返回 403，仅 admin/operator 或设备 token。
+- Bridge：已观测 ack 不再降级为 timeout；通知失败退避；edge ack 模式；写失败上报 `failed`；按映射校验 transport 配置。
+- PostgreSQL：Alembic 增加 append-only 触发器，PG CI 冒烟验证 UPDATE/DELETE 被拒。
+- ONNX：strict 要求类名 sidecar；端到端判断不再依赖 sidecar 长度，并限制 anchor 数量。
+- 迁移：naive datetime 按 UTC 归一；测试状态改到临时目录，PG 测试需 `SOP_TEST_DATABASE_URL` 显式开启。
+
 ---
 
 # Phase 4 完善计划

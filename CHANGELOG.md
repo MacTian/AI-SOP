@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Fixed
+
+- Serialize audit-chain appends, add a unique `prev_hash` index, and retry
+  savepoint conflicts so concurrent requests cannot fork the hash chain.
+- Reject viewer JWTs on the integration ACK endpoint; only admin/operator
+  tokens or a valid device token may acknowledge.
+- Keep the first observed bridge ack/timeout outcome (never downgrade acked
+  to timeout), back off failed notifications, add edge-ack mode, validate
+  required transports, and report write failures as `failed`.
+- Install a PostgreSQL append-only audit trigger in the Alembic baseline and
+  verify it in the PostgreSQL CI smoke test.
+- Require class-name sidecars in ONNX strict mode; make raw/end-to-end
+  detection independent of sidecar length and robust to large anchor counts.
+- Treat SQLite datetimes as UTC during PostgreSQL migration.
+- Isolate SOP/bindings/dead-letter state and require an explicit
+  `SOP_TEST_DATABASE_URL` opt-in for PostgreSQL tests.
+
 ### Added
 
 - Interchangeable temporal voter contract with an ONNX multi-window voter

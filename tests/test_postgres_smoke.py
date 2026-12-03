@@ -33,3 +33,22 @@ def test_postgres_app_boots_and_authenticates():
             user["username"] == "admin"
             for user in users.json()["users"]
         )
+
+    # The Alembic baseline installs the PostgreSQL append-only trigger.
+    from sqlalchemy import text
+
+    from backend.models.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        with pytest.raises(Exception):
+            db.execute(text("UPDATE audit_events SET actor = 'tampered'"))
+            db.commit()
+        db.rollback()
+
+        with pytest.raises(Exception):
+            db.execute(text("DELETE FROM audit_events"))
+            db.commit()
+        db.rollback()
+    finally:
+        db.close()

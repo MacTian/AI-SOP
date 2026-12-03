@@ -21,5 +21,7 @@ class AuditEvent(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
     )
-    prev_hash = Column(String, nullable=False, default="")
+    prev_hash = Column(
+        String, nullable=False, default="", index=True, unique=True
+    )
     hash = Column(String, index=True, nullable=False)

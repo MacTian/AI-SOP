@@ -101,7 +101,6 @@ async def create_sop(
         steps=steps,
         max_total_duration=req.max_total_duration,
     )
-    manager.save(sop)
     record_audit(
         db,
         actor=current_user.username,
@@ -111,6 +110,7 @@ async def create_sop(
         after=sop.model_dump(),
         request=request,
     )
+    manager.save(sop)
     db.commit()
     if _on_change_callback:
         _on_change_callback()
@@ -130,12 +130,6 @@ async def delete_sop(
     except (FileNotFoundError, ValueError):
         before = None
 
-    try:
-        if not manager.delete(sop_id):
-            raise HTTPException(status_code=404, detail=f"SOP '{sop_id}' not found")
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
     record_audit(
         db,
         actor=current_user.username,
@@ -144,6 +138,13 @@ async def delete_sop(
         before=before,
         request=request,
     )
+
+    try:
+        if not manager.delete(sop_id):
+            raise HTTPException(status_code=404, detail=f"SOP '{sop_id}' not found")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
     db.commit()
     if _on_change_callback:
         _on_change_callback()
@@ -200,7 +201,6 @@ async def use_template(
         steps=template.steps,
         max_total_duration=template.max_total_duration,
     )
-    manager.save(new_sop)
     record_audit(
         db,
         actor=current_user.username,
@@ -210,6 +210,7 @@ async def use_template(
         detail={"template_id": template_id},
         request=request,
     )
+    manager.save(new_sop)
     db.commit()
     if _on_change_callback:
         _on_change_callback()

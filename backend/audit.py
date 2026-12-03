@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from datetime import datetime, timezone
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.models.audit import AuditEvent
+
+_AUDIT_LOCK = threading.Lock()
+_MAX_APPEND_ATTEMPTS = 5
 
 
 def _canonical(payload: dict) -> bytes:
@@ -58,26 +63,40 @@ def record_audit(
         "occurred_at": occurred_at.isoformat(),
     }
 
-    last = db.query(AuditEvent).order_by(AuditEvent.id.desc()).first()
-    prev_hash = last.hash if last else ""
-    digest = hashlib.sha256(
-        prev_hash.encode("utf-8") + _canonical(payload)
-    ).hexdigest()
+    # Serialize the read-tip + append step. The unique prev_hash index also
+    # protects against a second process racing on the same chain tip; the
+    # savepoint lets us retry without discarding the caller's transaction.
+    with _AUDIT_LOCK:
+        for _ in range(_MAX_APPEND_ATTEMPTS):
+            try:
+                with db.begin_nested():
+                    last = (
+                        db.query(AuditEvent)
+                        .order_by(AuditEvent.id.desc())
+                        .first()
+                    )
+                    prev_hash = last.hash if last else ""
+                    digest = hashlib.sha256(
+                        prev_hash.encode("utf-8") + _canonical(payload)
+                    ).hexdigest()
+                    event = AuditEvent(
+                        actor=actor,
+                        action=action,
+                        target=target,
+                        payload=payload,
+                        ip=ip,
+                        user_agent=user_agent,
+                        occurred_at=occurred_at,
+                        prev_hash=prev_hash,
+                        hash=digest,
+                    )
+                    db.add(event)
+                    db.flush()
+                return event
+            except IntegrityError:
+                continue
 
-    event = AuditEvent(
-        actor=actor,
-        action=action,
-        target=target,
-        payload=payload,
-        ip=ip,
-        user_agent=user_agent,
-        occurred_at=occurred_at,
-        prev_hash=prev_hash,
-        hash=digest,
-    )
-    db.add(event)
-    db.flush()
-    return event
+    raise RuntimeError("Could not append audit event after retries")
 
 
 def verify_audit_chain(db: Session) -> bool:

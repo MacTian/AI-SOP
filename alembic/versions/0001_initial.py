@@ -108,6 +108,12 @@ def upgrade() -> None:
     op.create_index("ix_audit_events_action", "audit_events", ["action"])
     op.create_index("ix_audit_events_target", "audit_events", ["target"])
     op.create_index("ix_audit_events_hash", "audit_events", ["hash"])
+    op.create_index(
+        "ix_audit_events_prev_hash",
+        "audit_events",
+        ["prev_hash"],
+        unique=True,
+    )
 
     if op.get_bind().dialect.name == "sqlite":
         op.execute(
@@ -120,12 +126,30 @@ def upgrade() -> None:
             "BEFORE DELETE ON audit_events BEGIN "
             "SELECT RAISE(ABORT, 'audit_events is append-only'); END"
         )
+    elif op.get_bind().dialect.name == "postgresql":
+        op.execute(
+            "CREATE OR REPLACE FUNCTION audit_events_immutable() "
+            "RETURNS trigger AS $$ BEGIN "
+            "RAISE EXCEPTION 'audit_events is append-only'; "
+            "END; $$ LANGUAGE plpgsql"
+        )
+        op.execute(
+            "CREATE TRIGGER audit_events_no_mutation "
+            "BEFORE UPDATE OR DELETE ON audit_events "
+            "FOR EACH ROW EXECUTE FUNCTION audit_events_immutable()"
+        )
 
 
 def downgrade() -> None:
     if op.get_bind().dialect.name == "sqlite":
         op.execute("DROP TRIGGER IF EXISTS audit_events_no_delete")
         op.execute("DROP TRIGGER IF EXISTS audit_events_no_update")
+    elif op.get_bind().dialect.name == "postgresql":
+        op.execute(
+            "DROP TRIGGER IF EXISTS audit_events_no_mutation "
+            "ON audit_events"
+        )
+        op.execute("DROP FUNCTION IF EXISTS audit_events_immutable()")
 
     op.drop_table("audit_events")
     op.drop_table("integration_acks")

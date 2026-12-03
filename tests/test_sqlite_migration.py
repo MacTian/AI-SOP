@@ -62,6 +62,20 @@ def test_migrate_database_copies_rows_and_ids(tmp_path):
     assert records[0]["details"] == {"ok": True}
 
 
+def test_migration_normalizes_naive_datetimes_as_utc():
+    from datetime import datetime, timezone
+
+    from backend.migration import _normalize_row
+
+    row = _normalize_row({
+        "timestamp": datetime(2026, 1, 1, 12, 0, 0),
+        "value": 1,
+    })
+
+    assert row["timestamp"].tzinfo == timezone.utc
+    assert row["value"] == 1
+
+
 def test_migrate_database_refuses_non_empty_target(tmp_path):
     source_url = _seed(tmp_path / "source.db")
     target_url = _seed(tmp_path / "target.db")

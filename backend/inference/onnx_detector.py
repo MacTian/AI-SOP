@@ -131,9 +131,11 @@ class OnnxDetector(BaseDetector):
             else Path(f"{model_path}.names.json")
         )
         if not names_path.exists():
+            message = f"Class names file not found: {names_path}"
+            if getattr(self._config, "inference_strict", False):
+                raise RuntimeError(message)
             logger.warning(
-                f"Class names file not found: {names_path}; "
-                "falling back to numeric class names"
+                f"{message}; falling back to numeric class names"
             )
             return []
 
@@ -144,9 +146,11 @@ class OnnxDetector(BaseDetector):
                 return [str(name) for _, name in ordered]
             return [str(name) for name in data]
         except (OSError, ValueError, TypeError) as exc:
+            message = f"Failed to read class names from {names_path}: {exc}"
+            if getattr(self._config, "inference_strict", False):
+                raise RuntimeError(message) from exc
             logger.warning(
-                f"Failed to read class names from {names_path}: {exc}; "
-                "falling back to numeric class names"
+                f"{message}; falling back to numeric class names"
             )
             return []
 
@@ -212,8 +216,17 @@ class OnnxDetector(BaseDetector):
         )
 
     def _is_end_to_end(self, predictions) -> bool:
-        """Detect ultralytics' NMS-in-the-model output (N, 6)."""
+        """Detect ultralytics' NMS-in-the-model output (N, 6).
+
+        End-to-end exports are capped at a few hundred rows and carry integer
+        class ids in the last column. A raw anchor-major (N, 6) output with
+        very few classes can be ambiguous; real exports have thousands of
+        anchors, so the row cap separates them. The sidecar length is not used
+        because a stale sidecar must not change decoding.
+        """
         if predictions.shape[1] != 6 or len(predictions) == 0:
+            return False
+        if len(predictions) > 1000:
             return False
 
         class_column = predictions[:, 5]
@@ -222,8 +235,6 @@ class OnnxDetector(BaseDetector):
         if not np.allclose(class_column, np.round(class_column), atol=1e-3):
             return False
         if np.any(class_column < 0):
-            return False
-        if self._class_names and np.any(class_column >= len(self._class_names)):
             return False
         return True
 

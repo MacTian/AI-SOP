@@ -166,6 +166,62 @@ def test_audit_chain_records_and_verifies(client, auth_headers):
     client.delete(f"/api/sop/{payload['sop_id']}", headers=auth_headers)
 
 
+def test_viewer_cannot_write_integration_acks(client, auth_headers):
+    _user, headers = _user_headers(client, auth_headers, "viewer")
+    payload = {
+        "event_id": uuid4().hex,
+        "sink": "opcua",
+        "status": "acked",
+        "detail": {},
+    }
+
+    response = client.post(
+        "/api/integrations/acks", json=payload, headers=headers
+    )
+
+    assert response.status_code == 403
+
+
+def test_audit_chain_survives_concurrent_appends(client):
+    import threading
+
+    from backend.audit import record_audit, verify_audit_chain
+    from backend.models.database import SessionLocal
+
+    errors = []
+
+    def worker(index):
+        db = SessionLocal()
+        try:
+            record_audit(
+                db,
+                actor=f"worker-{index}",
+                action="test.concurrent",
+                target=str(index),
+            )
+            db.commit()
+        except Exception as exc:  # pragma: no cover - failure path
+            errors.append(exc)
+        finally:
+            db.close()
+
+    threads = [
+        threading.Thread(target=worker, args=(index,))
+        for index in range(10)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    db = SessionLocal()
+    try:
+        assert verify_audit_chain(db) is True
+    finally:
+        db.close()
+
+
 def test_audit_rows_reject_update_and_delete(client, auth_headers):
     from sqlalchemy import text
 
