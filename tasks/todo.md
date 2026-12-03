@@ -38,9 +38,17 @@
 - 测试隔离：conftest 在导入前指向临时 SQLite；CI 显式 `SOP_CAMERA_ENABLED=false`。
 - 验证：271 通过 + 1 个 PG 冒烟（CI opt-in）；本地以 `SOP_CAMERA_ENABLED=false` 复跑通过。
 - 待办：引入 Alembic 管理 schema；SQLite → PostgreSQL 一次性数据搬迁脚本。
+
+### M5 完成记录（2026-12-04）
+
+- `create_detector` 支持 `rknn` / `tensorrt`；RKNN 复用 ONNX 预处理、解码与 NMS，通过 `rknnlite` 适配。
+- TensorRT 提供契约与严格失败行为；真实 session 适配器需在 CUDA 主机实现。
+- 新增边缘部署文档 `docs/deployment/edge-rknn-tensorrt.md`（导出、配置、验收清单）。
+- 验证：6 个新增测试通过（工厂分派、fake session 解码、strict/mock 降级）；真机 FPS/数值对齐待硬件。
+- 待办：RK3588/RTX 设备到位后完成 P95 基准与数值对齐。
 - [x] M3 — P1-3 OPC UA / Modbus TCP bridge ✅
 - [x] M4 — P1-5 PostgreSQL + RBAC + 不可变审计 ✅（Alembic 与 PG 数据搬迁脚本待办）
-- [ ] M5 — P1-2 RKNN / TensorRT 适配器（硬件就绪后）
+- [x] M5 — P1-2 RKNN / TensorRT 适配器 ✅（骨架/mock/文档；真机验收待硬件）
 
 ---
 

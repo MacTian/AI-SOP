@@ -95,6 +95,8 @@ bash scripts/run_frontend.sh
 | `SOP_INFERENCE_PROVIDER` | CPUExecutionProvider | ONNX Runtime Provider |
 | `SOP_INFERENCE_DEVICE` | "" | Torch 设备（空白自动） |
 | `SOP_INFERENCE_STRICT` | false | 失败时抛错，不降级 mock |
+| `SOP_RKNN_MODEL_PATH` | models/yolo26n.rknn | RKNN 模型路径 |
+| `SOP_TENSORRT_ENGINE_PATH` | models/yolo26n.engine | TensorRT engine 路径 |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | 确认步骤所需的连续命中帧数 |
 | `SOP_STRICT_ORDER` | false | 是否严格按顺序执行步骤 |
 | `SOP_ALERT_COOLDOWN` | 30 | 重复告警冷却时间（秒） |
@@ -156,6 +158,8 @@ backend/
 │   ├── factory.py            # create_detector 后端工厂
 │   ├── detector.py           # YOLOv8 检测器 (含 mock 降级)
 │   ├── onnx_detector.py      # ONNX Runtime 检测器 (letterbox + NMS)
+│   ├── rknn_detector.py      # RK3588 RKNN 适配器（复用 ONNX 解码）
+│   ├── tensorrt_detector.py  # TensorRT 适配器契约/骨架
 │   ├── engine.py             # 采集→预处理→检测流水线
 │   ├── class_mapping.py      # SOP 语义名 → COCO 类别映射
 │   ├── hand_extractor.py     # MediaPipe 手部关键点提取

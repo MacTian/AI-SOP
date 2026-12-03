@@ -4,6 +4,10 @@
 
 ### Added
 
+- RKNN and TensorRT backend contracts behind `SOP_INFERENCE_BACKEND`; RKNN
+  reuses the ONNX preprocessing/decoding over `rknnlite`, TensorRT ships as a
+  CUDA-host skeleton. Edge deployment and hardware acceptance notes are in
+  `docs/deployment/edge-rknn-tensorrt.md`.
 - Role-based access control (`admin`/`operator`/`viewer`), admin user
   management, active-user enforcement on REST and WebSocket, and
   `SOP_DATABASE_URL` support for PostgreSQL.

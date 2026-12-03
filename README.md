@@ -476,6 +476,8 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_INFERENCE_PROVIDER` | CPUExecutionProvider | ONNX Runtime provider |
 | `SOP_INFERENCE_DEVICE` | "" | Torch device (e.g. `cpu`, `cuda:0`); blank = auto |
 | `SOP_INFERENCE_STRICT` | false | Raise instead of silently falling back to mock |
+| `SOP_RKNN_MODEL_PATH` | models/yolo26n.rknn | RKNN model path (RK3588) |
+| `SOP_TENSORRT_ENGINE_PATH` | models/yolo26n.engine | TensorRT engine path (CUDA host) |
 | `SOP_LSTM_MODEL_PATH` | backend/inference/models/lstm_step_classifier.pt | Temporal model path |
 | `SOP_LSTM_MIN_CONFIDENCE` | 0.5 | Minimum temporal-model action confidence |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | Default hit-frame confirmation count |
@@ -582,6 +584,14 @@ python3 scripts/benchmark.py sample.mp4 --backend onnx --output onnx.json
 Hand-landmark gestures, LSTM training, and the temporal model require
 `requirements.txt` (PyTorch). When no temporal model is configured, the app
 starts without importing torch.
+
+### Edge Backends (RKNN / TensorRT)
+
+`SOP_INFERENCE_BACKEND=rknn` and `tensorrt` are available behind the same
+detector interface. RKNN reuses the ONNX preprocessing/decoding over
+`rknnlite`; TensorRT ships as a contract/skeleton until a CUDA host adapter is
+implemented. See [Edge Inference](docs/deployment/edge-rknn-tensorrt.md) for
+export steps and the hardware acceptance checklist.
 
 ## PLC / OPC UA / Modbus Bridge
 

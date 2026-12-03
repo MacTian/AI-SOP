@@ -29,7 +29,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--backend",
-        choices=["torch", "onnx"],
+        choices=["torch", "onnx", "rknn", "tensorrt"],
         default=settings.inference_backend,
         help="Detector runtime to benchmark",
     )
@@ -57,10 +57,13 @@ def main() -> int:
         "inference_device": args.device,
     })
     detector = create_detector(config)
-    model_path = args.model or (
-        config.onnx_model_path if args.backend == "onnx"
-        else config.model_path
-    )
+    default_model_paths = {
+        "torch": config.model_path,
+        "onnx": config.onnx_model_path,
+        "rknn": config.rknn_model_path,
+        "tensorrt": config.tensorrt_engine_path,
+    }
+    model_path = args.model or default_model_paths[args.backend]
     detector.load_model(model_path)
 
     runtime = {
