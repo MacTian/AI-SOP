@@ -47,7 +47,8 @@ class Settings(BaseSettings):
     )
     inference_provider: str = "CPUExecutionProvider"
     inference_device: str = ""  # torch device, e.g. "cpu", "cuda:0"; blank = auto
-    inference_strict: bool = False  # fail instead of silently falling back to mock
+    inference_strict: bool = True
+    allow_mock_inference: bool = False
     model_registry_path: str = str(
         Path(__file__).parent.parent / "models" / "trusted_models.json"
     )

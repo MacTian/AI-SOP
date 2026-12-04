@@ -32,6 +32,7 @@ from backend.inference.gesture_runtime import HandGestureRuntime
 from backend.inference.feature_fusion import fuse_features
 from backend.inference.hand_extractor import TOTAL_HAND_FEATURE_SIZE
 from backend.inference.temporal_runtime import TemporalPrediction, TemporalRuntime
+from backend.inference.health import build_inference_health
 from backend.models.database import init_db, SessionLocal
 from backend.models.record import OperationRecord
 from backend.observability.metrics import metrics
@@ -65,6 +66,7 @@ logger = logging.getLogger(__name__)
 # Shared components (initialized in lifespan)
 camera: CameraCapture | None = None
 inference_engine: InferenceEngine | None = None
+detector = None
 multi_camera: MultiCameraManager | None = None
 state_machine: StateMachineEngine | None = None
 alert_manager: AlertManager | None = None
@@ -249,7 +251,7 @@ async def timeout_loop(interval: float):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup and shutdown lifecycle."""
-    global camera, inference_engine, multi_camera, state_machine
+    global camera, inference_engine, detector, multi_camera, state_machine
     global alert_manager, rule_engine, event_dispatcher, dead_letter_store
     global _loop, _heartbeat_task, _timeout_task
 
@@ -690,11 +692,27 @@ async def health():
     )
     uptime = max(snapshot["uptime_seconds"], 0.001)
     inference_count = snapshot["totals"]["inference_count"]
+    detectors = (
+        multi_camera.get_detectors()
+        if multi_camera
+        else (
+            [inference_engine.detector]
+            if inference_engine and inference_engine.is_running
+            else []
+        )
+    )
+    inference_health = build_inference_health(
+        detectors,
+        settings,
+        camera_enabled=settings.camera_enabled,
+        inference_running=inference_running,
+    )
     return {
-        "status": "ok",
+        "status": inference_health["status"],
         "camera": camera_count > 0,
         "camera_count": camera_count,
         "inference": inference_running,
+        "inference_health": inference_health,
         "inference_fps": round(inference_count / uptime, 3),
         "metrics": snapshot,
         "integrations": event_dispatcher.status(),

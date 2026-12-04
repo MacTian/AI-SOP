@@ -204,7 +204,7 @@ cd frontend && npm ci
 # Method 3: Docker deployment
 docker compose up --build
 # → http://localhost:8000
-# → The detector downloads yolo26n.pt on first startup and falls back to mock mode if unavailable
+# → The detector downloads yolo26n.pt on first startup; failures stop startup unless mock is explicitly allowed
 ```
 
 ### 3. Access System
@@ -475,7 +475,8 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_ONNX_CLASS_NAMES_PATH` | "" | Class-name sidecar (defaults to `<model>.names.json`) |
 | `SOP_INFERENCE_PROVIDER` | CPUExecutionProvider | ONNX Runtime provider |
 | `SOP_INFERENCE_DEVICE` | "" | Torch device (e.g. `cpu`, `cuda:0`); blank = auto |
-| `SOP_INFERENCE_STRICT` | false | Raise instead of silently falling back to mock |
+| `SOP_INFERENCE_STRICT` | true | Fail closed when model or runtime validation fails |
+| `SOP_ALLOW_MOCK_INFERENCE` | false | Explicitly allow mock inference and report degraded health |
 | `SOP_RKNN_MODEL_PATH` | models/yolo26n.rknn | RKNN model path (RK3588) |
 | `SOP_TENSORRT_ENGINE_PATH` | models/yolo26n.engine | TensorRT engine path (CUDA host) |
 | `SOP_MODEL_REGISTRY_PATH` | models/trusted_models.json | SHA-256 registry for non-preset trusted `.pt` models |
@@ -579,7 +580,7 @@ Install the ONNX-only dependency set and switch the backend:
 ```bash
 pip install -r requirements-onnx.txt
 export SOP_INFERENCE_BACKEND=onnx
-export SOP_INFERENCE_STRICT=true   # optional: fail instead of mock fallback
+export SOP_ALLOW_MOCK_INFERENCE=false
 ```
 
 Strict mode also requires the class-name sidecar: a missing or malformed

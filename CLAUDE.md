@@ -97,7 +97,8 @@ bash scripts/run_frontend.sh
 | `SOP_ONNX_CLASS_NAMES_PATH` | "" | 类名 sidecar，默认 `<model>.names.json` |
 | `SOP_INFERENCE_PROVIDER` | CPUExecutionProvider | ONNX Runtime Provider |
 | `SOP_INFERENCE_DEVICE` | "" | Torch 设备（空白自动） |
-| `SOP_INFERENCE_STRICT` | false | 失败时抛错，不降级 mock |
+| `SOP_INFERENCE_STRICT` | true | 失败时拒绝启动，不静默降级 |
+| `SOP_ALLOW_MOCK_INFERENCE` | false | 仅显式允许时使用 mock，并报告 degraded |
 | `SOP_RKNN_MODEL_PATH` | models/yolo26n.rknn | RKNN 模型路径 |
 | `SOP_TENSORRT_ENGINE_PATH` | models/yolo26n.engine | TensorRT engine 路径 |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | 确认步骤所需的连续命中帧数 |

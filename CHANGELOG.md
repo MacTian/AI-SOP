@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Default inference to strict mode, require an explicit
+  `SOP_ALLOW_MOCK_INFERENCE=true` opt-in for mock data, and expose backend,
+  provider, strict, mock, and degraded state through `/health`.
 - Preserve every `StepRule` field when creating SOPs through the API,
   including gesture/action conditions and `confirm_frames`.
 - Scope gesture motion history by camera and serialize the shared MediaPipe

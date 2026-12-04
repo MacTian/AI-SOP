@@ -195,7 +195,7 @@ cd frontend && npm ci
 # 方式三：Docker 部署
 docker compose up --build
 # → http://localhost:8000
-# → 首次启动会下载 yolo26n.pt，下载不可用时自动降级为 mock 模式
+# → 首次启动会下载 yolo26n.pt；下载失败时默认拒绝启动，除非显式允许 mock
 ```
 
 ### 3. 访问系统
@@ -465,7 +465,8 @@ steps:
 | `SOP_ONNX_CLASS_NAMES_PATH` | "" | 类名 sidecar（默认 `<model>.names.json`） |
 | `SOP_INFERENCE_PROVIDER` | CPUExecutionProvider | ONNX Runtime Provider |
 | `SOP_INFERENCE_DEVICE` | "" | Torch 设备（如 `cpu`、`cuda:0`），留空自动选择 |
-| `SOP_INFERENCE_STRICT` | false | 失败时抛错，而非静默降级 mock |
+| `SOP_INFERENCE_STRICT` | true | 模型或运行时校验失败时拒绝启动 |
+| `SOP_ALLOW_MOCK_INFERENCE` | false | 显式允许 mock 推理，并让健康检查报告降级 |
 | `SOP_RKNN_MODEL_PATH` | models/yolo26n.rknn | RKNN 模型路径（RK3588） |
 | `SOP_TENSORRT_ENGINE_PATH` | models/yolo26n.engine | TensorRT engine 路径（CUDA 主机） |
 | `SOP_MODEL_REGISTRY_PATH` | models/trusted_models.json | 非预置可信 `.pt` 的 SHA-256 注册表 |
@@ -564,7 +565,7 @@ python3 scripts/export_onnx.py models/yolo26n.pt --output models/yolo26n.onnx
 ```bash
 pip install -r requirements-onnx.txt
 export SOP_INFERENCE_BACKEND=onnx
-export SOP_INFERENCE_STRICT=true   # 可选：失败时抛错而非降级 mock
+export SOP_ALLOW_MOCK_INFERENCE=false
 ```
 
 严格模式还要求类名 sidecar：缺失或损坏时直接抛错，而不是静默使用数字类名

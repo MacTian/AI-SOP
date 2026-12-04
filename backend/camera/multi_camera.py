@@ -108,6 +108,14 @@ class MultiCameraManager:
         """Return list of active camera IDs."""
         return list(self._cameras)
 
+    def get_detectors(self) -> list:
+        """Return live detector instances for health and model switching."""
+        return [
+            engine.detector
+            for engine in self._engines.values()
+            if engine.detector is not None
+        ]
+
     def get_camera_descriptors(self) -> list[dict]:
         """Return active camera IDs with display-safe source labels."""
         return [

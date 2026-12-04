@@ -25,6 +25,7 @@ class Detector(BaseDetector):
         self._model = None
         self._class_names: list[str] = []
         self._is_mock = True
+        self._degradation_reason: str | None = None
 
     def load_model(self, model_path: str | None = None):
         """Load YOLO model. Falls back to mock if model file not found."""
@@ -43,23 +44,32 @@ class Detector(BaseDetector):
                 self._model = YOLO(path, task="detect", verbose=False)
             self._class_names = list(self._model.names.values())
             self._is_mock = False
+            self._degradation_reason = None
             logger.info(f"YOLO model loaded: {len(self._class_names)} classes from {path}")
         except ImportError as exc:
             if getattr(self._config, "inference_strict", False):
                 raise RuntimeError(
                     "ultralytics is not available and inference_strict is enabled"
                 ) from exc
+            if not self._allow_mock_fallback():
+                raise RuntimeError(
+                    "ultralytics is unavailable and mock fallback is disabled"
+                ) from exc
             logger.warning("ultralytics not installed, using mock detector")
-            self._init_mock()
+            self._init_mock("ultralytics unavailable")
         except Exception as exc:
             if getattr(self._config, "inference_strict", False):
                 raise RuntimeError(
                     f"Failed to load YOLO model: {exc}"
                 ) from exc
+            if not self._allow_mock_fallback():
+                raise RuntimeError(
+                    "Failed to load YOLO model and mock fallback is disabled"
+                ) from exc
             logger.warning(
                 f"Failed to load YOLO model: {exc}, using mock detector"
             )
-            self._init_mock()
+            self._init_mock(f"YOLO load failed: {exc}")
 
     @property
     def is_mock(self) -> bool:
