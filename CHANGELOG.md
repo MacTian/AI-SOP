@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Scope gesture motion history by camera and serialize the shared MediaPipe
+  extractor so concurrent camera pipelines cannot contaminate each other's
+  gestures or rewrite temporal features.
 - Make `confirm_frames` require exactly N consecutive detection frames and
   reset the current step's hit counter on every missed inference frame.
 - Stream dataset uploads with size limits, reject unsafe ZIP members and model

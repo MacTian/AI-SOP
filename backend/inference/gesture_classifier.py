@@ -10,6 +10,7 @@ Uses geometric relationships between 21 hand landmarks (no ML needed).
 """
 
 import logging
+import threading
 from dataclasses import dataclass
 from collections import deque
 
@@ -84,13 +85,38 @@ class GestureClassifier:
         self.velocity_threshold = velocity_threshold
 
         # Per-hand history: list of (finger_curl, wrist_y) tuples
-        self._history: dict[int, deque] = {}
+        self._history: dict[tuple[str, int], deque] = {}
+        self._lock = threading.RLock()
 
-    def reset(self):
-        """Clear gesture history."""
-        self._history.clear()
+    def reset(self, camera_id: str | None = None):
+        """Clear one camera's history, or all histories."""
+        with self._lock:
+            if camera_id is None:
+                self._history.clear()
+                return
+            prefix = (str(camera_id),)
+            for key in [
+                key for key in self._history
+                if key[0] == prefix[0]
+            ]:
+                self._history.pop(key, None)
 
-    def classify(self, hand_features: np.ndarray, hand_index: int = 0) -> GestureResult:
+    def retain_cameras(self, camera_ids: set[str]) -> None:
+        """Drop history for cameras that are no longer active."""
+        retained = {str(camera_id) for camera_id in camera_ids}
+        with self._lock:
+            for key in [
+                key for key in self._history
+                if key[0] not in retained
+            ]:
+                self._history.pop(key, None)
+
+    def classify(
+        self,
+        hand_features: np.ndarray,
+        hand_index: int = 0,
+        camera_id: str = "default",
+    ) -> GestureResult:
         """Classify gesture from a single hand's landmark features.
 
         Args:
@@ -101,6 +127,7 @@ class GestureClassifier:
         Returns:
             GestureResult with detected gesture
         """
+        camera_id = str(camera_id)
         if hand_features.size < 63:
             return GestureResult("unknown", 0.0, hand_index)
 
@@ -118,12 +145,14 @@ class GestureClassifier:
         wrist_y = landmarks[WRIST, 1]
 
         # Update history
-        if hand_index not in self._history:
-            self._history[hand_index] = deque(maxlen=self.history_size)
-        self._history[hand_index].append((finger_curl, wrist_y))
+        key = (camera_id, hand_index)
+        with self._lock:
+            if key not in self._history:
+                self._history[key] = deque(maxlen=self.history_size)
+            self._history[key].append((finger_curl, wrist_y))
 
         # Compute vertical velocity from history
-        y_velocity = self._compute_y_velocity(hand_index)
+        y_velocity = self._compute_y_velocity(camera_id, hand_index)
 
         # Classify gesture
         gesture, confidence = self._classify_pose(
@@ -138,7 +167,11 @@ class GestureClassifier:
             y_velocity=round(y_velocity, 4),
         )
 
-    def classify_both_hands(self, features: np.ndarray) -> list[GestureResult]:
+    def classify_both_hands(
+        self,
+        features: np.ndarray,
+        camera_id: str = "default",
+    ) -> list[GestureResult]:
         """Classify gestures for both hands from the full 126-dim feature vector.
 
         Args:
@@ -152,7 +185,13 @@ class GestureClassifier:
             start = i * 63
             hand_feat = features[start:start + 63]
             if not np.allclose(hand_feat, 0, atol=1e-6):
-                results.append(self.classify(hand_feat, hand_index=i))
+                results.append(
+                    self.classify(
+                        hand_feat,
+                        hand_index=i,
+                        camera_id=camera_id,
+                    )
+                )
         return results
 
     def _compute_finger_curl(self, landmarks: np.ndarray) -> float:
@@ -180,18 +219,20 @@ class GestureClassifier:
 
         return float(np.mean(curls)) if curls else 0.0
 
-    def _compute_y_velocity(self, hand_index: int) -> float:
+    def _compute_y_velocity(self, camera_id: str, hand_index: int) -> float:
         """Compute vertical velocity from wrist Y history.
 
         Negative velocity = hand moving down (Y increases downward in image coords).
         Positive velocity = hand moving up.
         """
-        history = self._history.get(hand_index)
-        if history is None or len(history) < 3:
+        with self._lock:
+            history = self._history.get((str(camera_id), hand_index))
+            snapshot = list(history) if history is not None else None
+        if snapshot is None or len(snapshot) < 3:
             return 0.0
 
         # Use last few frames to compute velocity
-        recent = list(history)[-4:]
+        recent = snapshot[-4:]
         y_values = [y for _, y in recent]
 
         # Simple linear regression slope

@@ -28,6 +28,7 @@ from backend.training.analyzer import StepAnalyzer
 from backend.inference.lstm_trainer import LstmTrainer
 from backend.inference.hand_extractor import HandExtractor
 from backend.inference.gesture_classifier import GestureClassifier
+from backend.inference.gesture_runtime import HandGestureRuntime
 from backend.inference.feature_fusion import fuse_features
 from backend.inference.hand_extractor import TOTAL_HAND_FEATURE_SIZE
 from backend.inference.temporal_runtime import TemporalPrediction, TemporalRuntime
@@ -291,6 +292,10 @@ async def lifespan(app: FastAPI):
         logger.info("Hand gesture recognition enabled")
     except Exception as e:
         logger.warning(f"Hand gesture recognition disabled: {e}")
+    gesture_runtime = HandGestureRuntime(
+        hand_extractor,
+        gesture_classifier,
+    )
 
     # Load SOP rules into rule engine
     _load_sop_rules(sop_manager, rule_engine)
@@ -391,9 +396,11 @@ async def lifespan(app: FastAPI):
         temporal_prediction = TemporalPrediction(False, None, 0.0, -1, [])
         try:
             frame = _frame_for_camera(camera_id)
-            if frame is not None and hand_extractor._landmarker is not None:
-                hand_features = hand_extractor.extract(frame)
-                gesture_results = gesture_classifier.classify_both_hands(hand_features)
+            if frame is not None:
+                hand_features, gesture_results = gesture_runtime.process(
+                    frame,
+                    camera_id,
+                )
         except Exception as e:
             logger.debug(f"Gesture classification error: {e}")
 
@@ -577,6 +584,7 @@ async def lifespan(app: FastAPI):
         active_camera_ids,
         bindings=binding_manager.list_bindings(),
     )
+    gesture_runtime.retain_cameras(set(active_camera_ids))
 
     # Start heartbeat + timeout supervision background tasks
     global _heartbeat_task, _timeout_task
