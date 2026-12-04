@@ -42,6 +42,7 @@ _train_state = {
     "_last_progress_time": None,  # timestamp of last epoch / log activity
     "_start_time": None,
     "_warnings": [],       # stall / issue hints for the frontend
+    "_uploading": False,
 }
 
 
@@ -86,6 +87,7 @@ BLOCKED_ARCHIVE_SUFFIXES = frozenset({
     ".bin",
     ".joblib",
 })
+TRAINING_ACTIVE_STATUSES = frozenset({"downloading", "training", "stopping"})
 _UPLOAD_CHUNK_SIZE = 1024 * 1024
 
 # China mirror for Ultralytics models
@@ -300,6 +302,24 @@ async def upload_dataset(
     file: UploadFile = File(...),
     dataset_name: str = Form("sop_dataset"),
 ):
+    with _train_lock:
+        if (
+            _train_state["status"] in TRAINING_ACTIVE_STATUSES
+            or _train_state.get("_uploading", False)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Training runtime is busy",
+            )
+        _train_state["_uploading"] = True
+    try:
+        return await _store_dataset(file, dataset_name)
+    finally:
+        with _train_lock:
+            _train_state["_uploading"] = False
+
+
+async def _store_dataset(file: UploadFile, dataset_name: str):
     """Upload a YOLO-format dataset as ZIP file."""
     if not _DATASET_NAME_RE.match(dataset_name):
         raise HTTPException(status_code=400, detail="Invalid dataset name")
@@ -386,6 +406,7 @@ names: [{names_str}]
 
     with _train_lock:
         _train_state["dataset_dir"] = str(dataset_dir)
+        _train_state["status"] = "idle"
 
     return {
         "status": "ok",
@@ -503,6 +524,39 @@ def _detect_segmentation(labels_dir: Path) -> bool:
     return False
 
 
+def _link_or_copy(source: str, destination: str) -> str:
+    try:
+        os.link(source, destination)
+        return destination
+    except OSError:
+        return shutil.copy2(source, destination)
+
+
+def _create_dataset_snapshot(dataset_dir: str | Path) -> Path:
+    source = Path(dataset_dir).resolve()
+    if not source.is_dir():
+        raise FileNotFoundError("Dataset directory does not exist")
+    snapshots = DATASETS_DIR / ".snapshots"
+    snapshots.mkdir(parents=True, exist_ok=True)
+    snapshot = snapshots / f"{source.name}-{uuid4().hex}"
+    shutil.copytree(
+        source,
+        snapshot,
+        copy_function=_link_or_copy,
+    )
+    return snapshot
+
+
+def _run_training_with_snapshot(
+    config: dict,
+    snapshot_dir: str,
+) -> None:
+    try:
+        _run_training(config, snapshot_dir)
+    finally:
+        shutil.rmtree(snapshot_dir, ignore_errors=True)
+
+
 @router.post("/start")
 async def start_training(config: dict):
     """Start YOLO model training."""
@@ -516,8 +570,14 @@ async def start_training(config: dict):
     config["model"] = resolved_model
 
     with _train_lock:
-        if _train_state["status"] == "training":
-            raise HTTPException(status_code=400, detail="Training already in progress")
+        if (
+            _train_state["status"] != "idle"
+            or _train_state.get("_uploading", False)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Training runtime is not idle",
+            )
 
         dataset_dir = _train_state.get("dataset_dir")
         if not dataset_dir or not Path(dataset_dir).exists():
@@ -535,9 +595,24 @@ async def start_training(config: dict):
         _train_state["_last_progress_time"] = time.time()
         _train_state["_start_time"] = time.time()
         _train_state["_warnings"] = []
+        try:
+            snapshot_dir = _create_dataset_snapshot(dataset_dir)
+        except Exception as exc:
+            _train_state["status"] = "error"
+            _train_state["_warnings"].append(
+                f"Snapshot failed: {exc}"
+            )
+            raise HTTPException(
+                status_code=500,
+                detail=f"Could not create training snapshot: {exc}",
+            ) from exc
 
     # Start training in background thread
-    thread = threading.Thread(target=_run_training, args=(config, dataset_dir), daemon=True)
+    thread = threading.Thread(
+        target=_run_training_with_snapshot,
+        args=(config, str(snapshot_dir)),
+        daemon=True,
+    )
     _train_state["_thread"] = thread
     thread.start()
 

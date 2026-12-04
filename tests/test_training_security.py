@@ -259,3 +259,121 @@ def test_rejected_model_never_reaches_yolo_loader(
 
     assert response.status_code == 400
     assert loaded == []
+
+
+def test_duplicate_start_is_rejected_while_downloading(
+    client,
+    auth_headers,
+    training_dirs,
+    monkeypatch,
+):
+    from backend.api import yolo_training
+
+    datasets, _models = training_dirs
+    dataset_dir = datasets / "current"
+    (dataset_dir / "images").mkdir(parents=True)
+    started = []
+
+    class FakeThread:
+        def __init__(self, target, args, daemon=True):
+            self.target = target
+            self.args = args
+
+        def start(self):
+            started.append(self)
+
+    monkeypatch.setattr(yolo_training.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        yolo_training,
+        "_create_dataset_snapshot",
+        lambda path: path,
+    )
+    yolo_training._train_state.update({
+        "status": "idle",
+        "dataset_dir": str(dataset_dir),
+    })
+
+    first = client.post(
+        "/api/training/yolo/start",
+        headers=auth_headers,
+        json={"model": "yolo26n.pt", "epochs": 1},
+    )
+    second = client.post(
+        "/api/training/yolo/start",
+        headers=auth_headers,
+        json={"model": "yolo26n.pt", "epochs": 1},
+    )
+
+    assert first.status_code == 200
+    assert second.status_code == 409
+    assert len(started) == 1
+    yolo_training._train_state["status"] = "idle"
+
+
+def test_dataset_upload_is_rejected_during_training(
+    client,
+    auth_headers,
+    training_dirs,
+):
+    from backend.api import yolo_training
+
+    yolo_training._train_state.update({
+        "status": "training",
+        "dataset_dir": str(training_dirs[0] / "current"),
+    })
+    payload = _zip_bytes({
+        "images/.keep": b"",
+        "labels/.keep": b"",
+    })
+
+    response = _upload(client, auth_headers, payload, "new_dataset")
+
+    assert response.status_code == 409
+    yolo_training._train_state["status"] = "idle"
+
+
+def test_training_thread_receives_immutable_snapshot(
+    client,
+    auth_headers,
+    training_dirs,
+    tmp_path,
+    monkeypatch,
+):
+    from backend.api import yolo_training
+
+    datasets, _models = training_dirs
+    dataset_dir = datasets / "current"
+    (dataset_dir / "images").mkdir(parents=True)
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir()
+    received = []
+
+    class FakeThread:
+        def __init__(self, target, args, daemon=True):
+            self.target = target
+            self.args = args
+
+        def start(self):
+            received.append(self.args)
+
+    monkeypatch.setattr(yolo_training.threading, "Thread", FakeThread)
+    monkeypatch.setattr(
+        yolo_training,
+        "_create_dataset_snapshot",
+        lambda path: snapshot,
+    )
+    yolo_training._train_state.update({
+        "status": "idle",
+        "dataset_dir": str(dataset_dir),
+    })
+
+    response = client.post(
+        "/api/training/yolo/start",
+        headers=auth_headers,
+        json={"model": "yolo26n.pt", "epochs": 1},
+    )
+
+    assert response.status_code == 200, response.text
+    assert received
+    assert received[0][1] == str(snapshot)
+    yolo_training._train_state["status"] = "idle"

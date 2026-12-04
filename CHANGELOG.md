@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Enforce single-flight training, reject active uploads, and train from an
+  isolated immutable dataset snapshot that is cleaned up after completion.
 - Route model activation through a unified ModelManager that preloads every
   candidate, locks out in-flight detection, atomically switches all live
   camera engines, and restores old detectors on failure.
