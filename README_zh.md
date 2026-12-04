@@ -484,6 +484,9 @@ steps:
 | `SOP_STRICT_ORDER` | false | 严格顺序模式（禁止跳步） |
 | `SOP_ALERT_COOLDOWN` | 30 | 告警去重冷却（秒） |
 | `SOP_TIMEOUT_CHECK_INTERVAL` | 2 | 超时监督扫描间隔（秒） |
+| `SOP_WEBSOCKET_QUEUE_SIZE` | 64 | 每个 WebSocket 客户端的最大排队消息数 |
+| `SOP_WEBSOCKET_SEND_TIMEOUT_SECONDS` | 2 | 单客户端发送超时，超时后断开 |
+| `SOP_WEBSOCKET_BROADCAST_QUEUE_SIZE` | 1000 | 进程级实时广播有界队列长度 |
 | `SOP_SECRET_KEY` | 未设置时自动生成 | JWT 签名密钥（生产环境请设置稳定的随机值） |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token 有效期（分钟） |
 | `SOP_INITIAL_ADMIN_PASSWORD` | "" | 首次生产启动必须配置，首次登录后强制改密 |

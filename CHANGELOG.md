@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Replace sequential WebSocket sends with bounded per-client queues and writer
+  tasks, and use one bounded broadcast queue with explicit drop accounting.
 - Move VideoCapture creation, reads, reconnects, and release into the capture
   thread; stop now reports timeout instead of releasing a capture during a
   blocked read.

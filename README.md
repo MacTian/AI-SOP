@@ -494,6 +494,9 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_STRICT_ORDER` | false | Strict order mode (disallow step skipping) |
 | `SOP_ALERT_COOLDOWN` | 30 | Alert deduplication cooldown (seconds) |
 | `SOP_TIMEOUT_CHECK_INTERVAL` | 2 | Seconds between timeout supervisor sweeps |
+| `SOP_WEBSOCKET_QUEUE_SIZE` | 64 | Maximum queued messages per WebSocket client |
+| `SOP_WEBSOCKET_SEND_TIMEOUT_SECONDS` | 2 | Per-client send timeout before disconnect |
+| `SOP_WEBSOCKET_BROADCAST_QUEUE_SIZE` | 1000 | Bounded process-wide real-time broadcast queue |
 | `SOP_SECRET_KEY` | Auto-generated if unset | JWT signing key (set a stable random value in production) |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token expiration (minutes) |
 | `SOP_INITIAL_ADMIN_PASSWORD` | "" | Required on first production startup; user must change it after login |

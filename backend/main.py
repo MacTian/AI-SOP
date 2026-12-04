@@ -40,7 +40,14 @@ from backend.integrations.events import EventDispatcher, build_event_dispatcher
 from backend.integrations.dead_letter import DeadLetterStore
 
 # Import routers
-from backend.api.ws import router as ws_router, heartbeat_loop, broadcast_event
+from backend.api.ws import (
+    router as ws_router,
+    heartbeat_loop,
+    broadcast_event,
+    queue_broadcast,
+    start_broadcast_worker,
+    stop_broadcast_worker,
+)
 from backend.api.sop import router as sop_router
 from backend.api.alert_config import router as alert_config_router
 from backend.api.stats import router as stats_router
@@ -163,15 +170,8 @@ def sync_sop_instances(
 
 
 def _broadcast(event_type: str, payload: dict):
-    """Schedule a WebSocket broadcast. Safe to call from any thread."""
-    if _loop is None or _loop.is_closed():
-        return
-    try:
-        _loop.call_soon_threadsafe(
-            asyncio.ensure_future, broadcast_event(event_type, payload)
-        )
-    except RuntimeError:
-        pass  # Loop shutting down
+    """Queue a WebSocket broadcast from any thread."""
+    queue_broadcast(event_type, payload)
 
 
 def _alert_payload(alert) -> dict:
@@ -591,6 +591,7 @@ async def lifespan(app: FastAPI):
     # Start heartbeat + timeout supervision background tasks
     global _heartbeat_task, _timeout_task
     _heartbeat_task = asyncio.create_task(heartbeat_loop())
+    start_broadcast_worker(settings.websocket_broadcast_queue_size)
     _timeout_task = asyncio.create_task(
         timeout_loop(settings.timeout_check_interval)
     )
@@ -603,6 +604,7 @@ async def lifespan(app: FastAPI):
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
+    await stop_broadcast_worker()
     _heartbeat_task = None
     _timeout_task = None
     if multi_camera:
