@@ -183,6 +183,49 @@ def test_sop_create_and_delete(client, auth_headers, sample_sop_data):
     assert resp.status_code == 404
 
 
+def test_sop_roundtrip_preserves_full_step_rule(client, auth_headers):
+    payload = {
+        "sop_id": "roundtrip_full_rule",
+        "name": "Roundtrip SOP",
+        "version": "1.0",
+        "description": "all rule fields",
+        "max_total_duration": 600,
+        "steps": [{
+            "step_id": "step_1",
+            "name": "Pick",
+            "order": 0,
+            "timeout": 60,
+            "rule": {
+                "expected_objects": ["board", "tool"],
+                "expected_gestures": ["pick_up"],
+                "expected_actions": ["pick_up"],
+                "min_confidence": 0.72,
+                "required_count": 2,
+                "confirm_frames": 5,
+            },
+        }],
+    }
+    try:
+        created = client.post(
+            "/api/sop/",
+            json=payload,
+            headers=auth_headers,
+        )
+        assert created.status_code == 200, created.text
+
+        loaded = client.get(
+            "/api/sop/roundtrip_full_rule",
+            headers=auth_headers,
+        )
+        assert loaded.status_code == 200, loaded.text
+        assert loaded.json()["steps"][0]["rule"] == payload["steps"][0]["rule"]
+    finally:
+        client.delete(
+            "/api/sop/roundtrip_full_rule",
+            headers=auth_headers,
+        )
+
+
 def test_sop_delete_not_found(client, auth_headers):
     resp = client.delete("/api/sop/nonexistent", headers=auth_headers)
     assert resp.status_code == 404

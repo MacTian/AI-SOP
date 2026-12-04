@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Preserve every `StepRule` field when creating SOPs through the API,
+  including gesture/action conditions and `confirm_frames`.
 - Scope gesture motion history by camera and serialize the shared MediaPipe
   extractor so concurrent camera pipelines cannot contaminate each other's
   gestures or rewrite temporal features.

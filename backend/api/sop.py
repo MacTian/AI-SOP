@@ -85,11 +85,7 @@ async def create_sop(
             estimated_duration=s.get("estimated_duration", 0),
             timeout=s.get("timeout", 300),
             is_optional=s.get("is_optional", False),
-            rule=StepRule(
-                expected_objects=rule_data.get("expected_objects", []),
-                min_confidence=rule_data.get("min_confidence", 0.5),
-                required_count=rule_data.get("required_count", 1),
-            ),
+            rule=StepRule.model_validate(rule_data),
         )
         steps.append(step)
 
