@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Move VideoCapture creation, reads, reconnects, and release into the capture
+  thread; stop now reports timeout instead of releasing a capture during a
+  blocked read.
 - Default inference to strict mode, require an explicit
   `SOP_ALLOW_MOCK_INFERENCE=true` opt-in for mock data, and expose backend,
   provider, strict, mock, and degraded state through `/health`.

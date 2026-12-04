@@ -467,6 +467,8 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_CAMERA_READ_FAILURES_BEFORE_RECONNECT` | 10 | Consecutive reads before reconnect |
 | `SOP_CAMERA_RECONNECT_INITIAL_SECONDS` | 1 | Initial reconnect delay |
 | `SOP_CAMERA_RECONNECT_MAX_SECONDS` | 30 | Maximum reconnect delay |
+| `SOP_CAMERA_START_TIMEOUT_SECONDS` | 15 | Maximum wait for the capture thread to open the source |
+| `SOP_CAMERA_STOP_WAIT_SECONDS` | 12 | Maximum wait for the capture thread to finish and release |
 | `SOP_MODEL_PATH` | models/yolo26n.pt | YOLO model path |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | Detection confidence threshold |
 | `SOP_INFERENCE_INTERVAL` | 0.5 | Inference interval (seconds) |

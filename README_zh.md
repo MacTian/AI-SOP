@@ -457,6 +457,8 @@ steps:
 | `SOP_CAMERA_READ_FAILURES_BEFORE_RECONNECT` | 10 | 触发重连前的连续读取失败次数 |
 | `SOP_CAMERA_RECONNECT_INITIAL_SECONDS` | 1 | 初始重连延迟 |
 | `SOP_CAMERA_RECONNECT_MAX_SECONDS` | 30 | 最大重连延迟 |
+| `SOP_CAMERA_START_TIMEOUT_SECONDS` | 15 | 等待采集线程打开源的最长时间 |
+| `SOP_CAMERA_STOP_WAIT_SECONDS` | 12 | 等待采集线程结束并释放的最长时间 |
 | `SOP_MODEL_PATH` | models/yolo26n.pt | YOLO 模型路径 |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | 检测置信度阈值 |
 | `SOP_INFERENCE_INTERVAL` | 0.5 | 推理间隔（秒） |

@@ -85,16 +85,20 @@ class MultiCameraManager:
 
         return results
 
-    def stop(self):
+    def stop(self) -> bool:
         """Stop all cameras and engines."""
         for camera_id, engine in self._engines.items():
             engine.stop()
+        stopped = True
         for camera_id, camera in self._cameras.items():
-            camera.stop()
+            if not camera.stop():
+                stopped = False
+                logger.error("Camera %s did not stop cleanly", camera_id)
         self._engines.clear()
         self._cameras.clear()
         self._sources.clear()
         logger.info("All cameras stopped")
+        return stopped
 
     def get_camera(self, camera_id: str) -> CameraCapture | None:
         """Get camera instance by device ID."""

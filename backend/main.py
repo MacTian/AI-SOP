@@ -606,11 +606,13 @@ async def lifespan(app: FastAPI):
     _heartbeat_task = None
     _timeout_task = None
     if multi_camera:
-        multi_camera.stop()
+        if not multi_camera.stop():
+            logger.error("One or more camera capture threads did not stop")
     if inference_engine:
         inference_engine.stop()
     if camera:
-        camera.stop()
+        if not camera.stop():
+            logger.error("Camera capture thread did not stop")
     event_dispatcher.stop(
         flush_timeout=settings.event_shutdown_flush_seconds,
     )

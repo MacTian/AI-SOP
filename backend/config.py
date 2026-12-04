@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     camera_read_failures_before_reconnect: int = 10
     camera_reconnect_initial_seconds: float = 1.0
     camera_reconnect_max_seconds: float = 30.0
+    camera_start_timeout_seconds: float = 15.0
+    camera_stop_wait_seconds: float = 12.0
 
     # Inference
     model_path: str = str(Path(__file__).parent.parent / "models" / "yolo26n.pt")
