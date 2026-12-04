@@ -26,8 +26,10 @@ services:
     environment:
       - BRIDGE_CONFIG=/app/bridge/config.yaml
       - BRIDGE_ACK_TOKEN=${SOP_INTEGRATION_ACK_TOKEN:-}
+      - BRIDGE_STATE_PATH=/app/bridge/state/bridge-state.db
     volumes:
       - ./bridge/config.yaml:/app/bridge/config.yaml:ro
+      - ./bridge/state:/app/bridge/state
     depends_on:
       - sop-monitor
     restart: unless-stopped

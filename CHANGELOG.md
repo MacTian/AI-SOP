@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Persist bridge pending writes and completed event IDs in SQLite, resume
+  deadlines after restart, serialize MQTT callback/tick access, and use a
+  stable MQTT client ID with a persistent session.
 - Persist SOP records and external messages in the same transaction, deliver
   them through a durable outbox with retry/dead states, and keep sink workers
   alive when dead-letter storage fails.

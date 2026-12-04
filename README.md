@@ -666,6 +666,11 @@ as `failed`. If the PLC keeps its ack tag at `1` until the next event, set
 `ack_mode: edge` on the mapping so the bridge clears the tag before writing a
 new status.
 
+The bridge persists pending writes and completed event IDs in
+`BRIDGE_STATE_PATH` (default `bridge/bridge-state.db`). Keep this file on
+durable storage. MQTT uses the stable `client_id` and
+`clean_session: false` settings from `bridge/config.yaml`.
+
 **Safety:** this bridge is not a safety-rated interlock. Validate tag
 mapping, ack semantics, and failure behavior for the specific plant before
 connecting any machine actuator.

@@ -645,6 +645,10 @@ Docker：`docker compose --profile bridge up`。监控服务需设置
 重试后仍写失败会上报 `failed`。若 PLC 的 ack tag 在确认后保持为 `1`，
 在 mapping 上设置 `ack_mode: edge`，bridge 会在写入下一状态前先复位它。
 
+Bridge 将 pending 和已完成 `event_id` 持久化到 `BRIDGE_STATE_PATH`
+（默认 `bridge/bridge-state.db`）。该文件必须放在可靠磁盘上；MQTT 使用
+`bridge/config.yaml` 中的稳定 `client_id` 和 `clean_session: false`。
+
 **安全声明：** 该桥接不是安全级联锁。接入任何执行机构前，必须按具体工厂
 验证 tag 映射、确认语义与故障行为。
 

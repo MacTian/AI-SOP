@@ -10,6 +10,7 @@ from bridge.clients import ModbusTagClient, OpcUaTagClient
 from bridge.config import load_config
 from bridge.core import BridgeProcessor, required_transports
 from bridge.notifier import HttpAckNotifier
+from bridge.state import BridgeStateStore
 
 logger = logging.getLogger(__name__)
 
@@ -45,12 +46,14 @@ def build_processor(config) -> BridgeProcessor:
         config.backend_url,
         token=config.ack_token,
     )
+    state_store = BridgeStateStore(config.state_path)
     return BridgeProcessor(
         config.rules,
         clients,
         notifier,
         ack_timeout_seconds=config.ack_timeout_seconds,
         max_write_attempts=config.max_write_attempts,
+        state_store=state_store,
     )
 
 
@@ -64,7 +67,10 @@ def main() -> int:
 
     import paho.mqtt.client as mqtt
 
-    client = mqtt.Client()
+    client = mqtt.Client(
+        client_id=config.mqtt_client_id,
+        clean_session=config.mqtt_clean_session,
+    )
     if config.mqtt_username:
         client.username_pw_set(
             config.mqtt_username, config.mqtt_password or ""

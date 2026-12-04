@@ -8,6 +8,7 @@ or Modbus imports so it can be unit-tested with fake clients.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import threading
 import time
 
 STATUS_CODES = {
@@ -90,7 +91,8 @@ class BridgeProcessor:
         ack_timeout_seconds: float = 5.0,
         max_write_attempts: int = 3,
         notify_retry_seconds: float = 1.0,
-        clock=time.monotonic,
+        clock=time.time,
+        state_store=None,
     ):
         self.rules = list(rules)
         self.clients = dict(clients)
@@ -99,8 +101,17 @@ class BridgeProcessor:
         self.max_write_attempts = max(max_write_attempts, 1)
         self.notify_retry_seconds = max(notify_retry_seconds, 0.0)
         self._clock = clock
+        self._state_store = state_store
+        self._lock = threading.RLock()
         self._pending: dict[str, PendingWrite] = {}
-        self._completed: set[str] = set()
+        self._completed: set[str] = (
+            state_store.load_completed(_MAX_COMPLETED_IDS)
+            if state_store is not None
+            else set()
+        )
+        if state_store is not None:
+            for pending in state_store.load_pending():
+                self._pending[pending.event_id] = pending
         self._written = 0
         self._failed = 0
         self._ignored = 0
@@ -113,6 +124,10 @@ class BridgeProcessor:
 
     def handle_event(self, payload: dict) -> bool:
         """Write the mapped tag once for a new event. Returns True if written."""
+        with self._lock:
+            return self._handle_event(payload)
+
+    def _handle_event(self, payload: dict) -> bool:
         event_id = payload.get("event_id")
         if not event_id:
             self._ignored += 1
@@ -172,11 +187,17 @@ class BridgeProcessor:
             sink=rule.target.kind,
             deadline=self._clock() + self.ack_timeout_seconds,
         )
+        if self._state_store is not None:
+            self._state_store.save_pending(self._pending[event_id])
         self._written += 1
         return True
 
     def tick(self) -> list[dict]:
         """Poll pending acknowledgements and report ack/timeout results."""
+        with self._lock:
+            return self._tick()
+
+    def _tick(self) -> list[dict]:
         now = self._clock()
         results: list[dict] = []
 
@@ -189,6 +210,8 @@ class BridgeProcessor:
                 else:
                     continue
                 pending.next_notify_at = now
+                if self._state_store is not None:
+                    self._state_store.save_pending(pending)
 
             if now < pending.next_notify_at:
                 continue
@@ -247,9 +270,13 @@ class BridgeProcessor:
             pending.next_notify_at = (
                 self._clock() + self.notify_retry_seconds
             )
+            if self._state_store is not None:
+                self._state_store.save_pending(pending)
             return False
 
         self._pending.pop(pending.event_id, None)
+        if self._state_store is not None:
+            self._state_store.delete_pending(pending.event_id)
         self._remember(pending.event_id)
         self._acks += 1
         return True
@@ -258,3 +285,5 @@ class BridgeProcessor:
         if len(self._completed) >= _MAX_COMPLETED_IDS:
             self._completed.pop()
         self._completed.add(event_id)
+        if self._state_store is not None:
+            self._state_store.mark_completed(event_id, self._clock())
