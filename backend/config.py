@@ -112,6 +112,7 @@ class Settings(BaseSettings):
     event_retry_base_seconds: float = 1.0
     event_retry_max_seconds: float = 30.0
     event_shutdown_flush_seconds: float = 5.0
+    outbox_poll_interval_seconds: float = 0.2
     dead_letter_path: str = str(
         Path(__file__).parent.parent / "dead_letters.jsonl"
     )

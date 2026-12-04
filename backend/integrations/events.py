@@ -43,6 +43,7 @@ class _SinkWorker:
         self._delivered = 0
         self._failed_attempts = 0
         self._dead_lettered = 0
+        self._dead_letter_store_failures = 0
         self._dropped = 0
         self._last_error: str | None = None
         self._last_dead_letter_id: str | None = None
@@ -106,13 +107,19 @@ class _SinkWorker:
                     self._dead_lettered += 1
                     logger.warning(f"Event sink dead-lettered: {self._last_error}")
                     if self._dead_letter_store is not None:
-                        record = self._dead_letter_store.append(
-                            sink_name=self.name,
-                            event_type=event_type,
-                            payload=payload,
-                            error=self._last_error or "delivery failed",
-                        )
-                        self._last_dead_letter_id = record.id
+                        try:
+                            record = self._dead_letter_store.append(
+                                sink_name=self.name,
+                                event_type=event_type,
+                                payload=payload,
+                                error=self._last_error or "delivery failed",
+                            )
+                            self._last_dead_letter_id = record.id
+                        except Exception as exc:
+                            self._dead_letter_store_failures += 1
+                            self._last_error = (
+                                f"{self.name} dead-letter store failed: {exc}"
+                            )
                 self._active -= 1
                 self._condition.notify_all()
 
@@ -149,6 +156,9 @@ class _SinkWorker:
                 "delivered": self._delivered,
                 "failed_attempts": self._failed_attempts,
                 "dead_lettered": self._dead_lettered,
+                "dead_letter_store_failures": (
+                    self._dead_letter_store_failures
+                ),
                 "dropped": self._dropped,
                 "last_error": self._last_error,
                 "last_dead_letter_id": self._last_dead_letter_id,
@@ -203,6 +213,21 @@ class EventDispatcher:
             if worker.name == sink_name:
                 return worker.enqueue(event_type, payload)
         return False
+
+    def deliver_once(
+        self,
+        event_type: str,
+        payload: dict,
+    ) -> tuple[bool, list[str]]:
+        """Synchronously attempt every configured sink once."""
+        payload.setdefault("event_id", uuid4().hex)
+        errors = []
+        for worker in self._workers:
+            try:
+                worker.sink.emit(event_type, payload)
+            except Exception as exc:
+                errors.append(f"{worker.name}: {exc}")
+        return not errors, errors
 
     def status(self) -> dict:
         sinks = [worker.status() for worker in self._workers]

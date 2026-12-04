@@ -518,6 +518,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_EVENT_RETRY_BASE_SECONDS` | 1 | Initial exponential-backoff delay |
 | `SOP_EVENT_RETRY_MAX_SECONDS` | 30 | Maximum retry delay |
 | `SOP_EVENT_SHUTDOWN_FLUSH_SECONDS` | 5 | Graceful shutdown flush timeout |
+| `SOP_OUTBOX_POLL_INTERVAL_SECONDS` | 0.2 | Durable integration outbox polling interval |
 | `SOP_DEAD_LETTER_PATH` | dead_letters.jsonl | Durable failed-event store |
 
 ## Testing

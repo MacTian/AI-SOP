@@ -16,6 +16,7 @@ from backend.models.database import Base  # noqa: E402
 import backend.models.audit  # noqa: E402,F401
 import backend.models.integration_ack  # noqa: E402,F401
 import backend.models.media_ticket  # noqa: E402,F401
+import backend.models.outbox  # noqa: E402,F401
 import backend.models.record  # noqa: E402,F401
 import backend.models.user  # noqa: E402,F401
 

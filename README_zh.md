@@ -509,6 +509,7 @@ steps:
 | `SOP_EVENT_RETRY_BASE_SECONDS` | 1 | 指数退避初始延迟 |
 | `SOP_EVENT_RETRY_MAX_SECONDS` | 30 | 最大重试延迟 |
 | `SOP_EVENT_SHUTDOWN_FLUSH_SECONDS` | 5 | 优雅关闭时的队列刷新超时 |
+| `SOP_OUTBOX_POLL_INTERVAL_SECONDS` | 0.2 | 持久 Outbox 扫描间隔（秒） |
 | `SOP_DEAD_LETTER_PATH` | dead_letters.jsonl | 持久化失败事件文件 |
 
 ## 测试

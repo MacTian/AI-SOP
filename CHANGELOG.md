@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Persist SOP records and external messages in the same transaction, deliver
+  them through a durable outbox with retry/dead states, and keep sink workers
+  alive when dead-letter storage fails.
 - Enforce single-flight training, reject active uploads, and train from an
   isolated immutable dataset snapshot that is cleaned up after completion.
 - Route model activation through a unified ModelManager that preloads every

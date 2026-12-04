@@ -45,6 +45,7 @@ def init_db():
         audit,
         integration_ack,
         media_ticket,
+        outbox,
         user,
     )
     Base.metadata.create_all(bind=engine)

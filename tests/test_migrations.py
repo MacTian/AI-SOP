@@ -37,6 +37,7 @@ def test_alembic_upgrade_head_creates_schema(tmp_path):
             "operation_records",
             "integration_acks",
             "media_tickets",
+            "outbox_events",
             "audit_events",
             "alembic_version",
         } <= tables

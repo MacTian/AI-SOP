@@ -38,6 +38,11 @@ from backend.models.database import init_db, SessionLocal
 from backend.models.record import OperationRecord
 from backend.observability.metrics import metrics
 from backend.integrations.events import EventDispatcher, build_event_dispatcher
+from backend.integrations.outbox import (
+    OutboxWorker,
+    enqueue_outbox,
+    record_outbox_store_failure,
+)
 from backend.integrations.dead_letter import DeadLetterStore
 
 # Import routers
@@ -83,6 +88,7 @@ alert_manager: AlertManager | None = None
 rule_engine: RuleEngine | None = None
 event_dispatcher: EventDispatcher = EventDispatcher([])
 dead_letter_store: DeadLetterStore | None = None
+outbox_worker: OutboxWorker | None = None
 
 # Event loop captured during startup, used to broadcast from worker threads
 _loop: asyncio.AbstractEventLoop | None = None
@@ -113,8 +119,12 @@ def _load_sop_rules(sop_mgr: SopManager, rules: RuleEngine):
             logger.warning(f"Failed to load rules for {sop_meta['sop_id']}: {e}")
 
 
-def _save_record(event, screenshot_path=None):
-    """Persist a SopEvent to the database."""
+def _save_record(
+    event,
+    screenshot_path=None,
+    outbox_messages: list[tuple[str, dict]] | None = None,
+) -> bool:
+    """Persist an event and its outbox messages in one transaction."""
     db = SessionLocal()
     try:
         record = OperationRecord(
@@ -129,10 +139,22 @@ def _save_record(event, screenshot_path=None):
             timestamp=event.timestamp,
         )
         db.add(record)
+        for event_type, payload in outbox_messages or []:
+            outbox_payload = dict(payload)
+            outbox_payload.setdefault("event_id", event.event_id)
+            enqueue_outbox(
+                db,
+                event_id=event.event_id,
+                event_type=event_type,
+                payload=outbox_payload,
+            )
         db.commit()
+        return True
     except Exception as e:
         db.rollback()
+        record_outbox_store_failure(str(e))
         logger.error(f"Failed to save record: {e}")
+        return False
     finally:
         db.close()
 
@@ -222,15 +244,15 @@ def _process_timeouts() -> list[tuple[SopEvent, object]]:
                 details={"timeout": step.timeout if step else None},
             )
             alert = alert_manager.process_event(event) if alert_manager else None
-            _save_record(event)
             metrics.record_event(camera_id, event.status)
-            event_dispatcher.emit("sop_event", {
+            outbox_messages = [("sop_event", {
                 **event.to_dict(),
                 "state_changed": True,
                 "step_status": "timeout",
-            })
+            })]
             if alert:
-                event_dispatcher.emit("alert", _alert_payload(alert))
+                outbox_messages.append(("alert", _alert_payload(alert)))
+            _save_record(event, outbox_messages=outbox_messages)
             emitted.append((event, alert))
 
     return emitted
@@ -257,6 +279,7 @@ async def lifespan(app: FastAPI):
     global camera, inference_engine, detector, model_manager
     global multi_camera, state_machine
     global alert_manager, rule_engine, event_dispatcher, dead_letter_store
+    global outbox_worker
     global _loop, _heartbeat_task, _timeout_task
 
     logger.info("Starting AI SOP Monitor...")
@@ -281,6 +304,16 @@ async def lifespan(app: FastAPI):
         settings,
         dead_letter_store=dead_letter_store,
     )
+    outbox_worker = OutboxWorker(
+        event_dispatcher,
+        SessionLocal,
+        max_attempts=settings.event_max_attempts,
+        retry_base_seconds=settings.event_retry_base_seconds,
+        retry_max_seconds=settings.event_retry_max_seconds,
+        poll_interval=settings.outbox_poll_interval_seconds,
+        dead_letter_store=dead_letter_store,
+    )
+    outbox_worker.start()
     integrations_api.set_dependencies(event_dispatcher, dead_letter_store)
     sop_manager = SopManager()
     binding_manager = BindingManager(settings.bindings_path)
@@ -491,9 +524,8 @@ async def lifespan(app: FastAPI):
                                 camera_id=camera_id,
                             )
 
-                # Persist to DB
-                _save_record(event, screenshot_path)
-
+                outbox_messages = []
+                external_payload = None
                 if state_changed:
                     external_payload = event.to_dict()
                     external_payload["state_changed"] = True
@@ -506,9 +538,11 @@ async def lifespan(app: FastAPI):
                         external_payload["step_status"] = (
                             step_status.value if step_status else None
                         )
-                    event_dispatcher.emit("sop_event", external_payload)
+                    outbox_messages.append(
+                        ("sop_event", external_payload)
+                    )
                 if alert:
-                    event_dispatcher.emit("alert", {
+                    outbox_messages.append(("alert", {
                         "alert_id": alert.alert_id,
                         "level": alert.level,
                         "camera_id": alert.camera_id,
@@ -517,7 +551,13 @@ async def lifespan(app: FastAPI):
                         "step_name": alert.step_name,
                         "message": alert.message,
                         "timestamp": alert.timestamp.isoformat(),
-                    })
+                    }))
+
+                _save_record(
+                    event,
+                    screenshot_path,
+                    outbox_messages=outbox_messages,
+                )
 
                 if state_changed:
                     _broadcast("sop_event", event.to_dict())
@@ -616,6 +656,8 @@ async def lifespan(app: FastAPI):
     await stop_broadcast_worker()
     _heartbeat_task = None
     _timeout_task = None
+    if outbox_worker is not None:
+        outbox_worker.stop(timeout=settings.event_shutdown_flush_seconds)
     if multi_camera:
         if not multi_camera.stop():
             logger.error("One or more camera capture threads did not stop")
@@ -729,6 +771,7 @@ async def health():
         "inference_fps": round(inference_count / uptime, 3),
         "metrics": snapshot,
         "integrations": event_dispatcher.status(),
+        "outbox": outbox_worker.status() if outbox_worker else {},
         "dead_letters": (
             dead_letter_store.stats()
             if dead_letter_store is not None
