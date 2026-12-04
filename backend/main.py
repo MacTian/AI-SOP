@@ -447,9 +447,14 @@ async def lifespan(app: FastAPI):
                             "temporal_confidence": temporal_prediction.confidence,
                         })
 
+            state_changes = state_machine.process_frame(
+                camera_id,
+                sop_id,
+                events,
+            )
             for event in events:
                 event.camera_id = camera_id
-                state_changed = state_machine.process_event(event)
+                state_changed = state_changes.get(event.step_id, False)
                 alert = alert_manager.process_event(event)
                 metrics.record_event(camera_id, event.status)
 

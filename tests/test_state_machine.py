@@ -105,11 +105,12 @@ def test_state_machine_process_event():
     sop = make_test_sop()
     engine.start_sop(sop)
     event = SopEvent(sop_id="test", step_id="s1", step_name="Step 1", status="detected")
-    # start_sop sets s1 ACTIVE with hits=1 (counts the activation as first hit).
-    # With confirm_frames=3, need 2 more hits to complete.
-    changed = engine.process_event(event)  # hit 2
+    # Activation alone is not a detection hit.
+    changed = engine.process_event(event)
     assert changed is False
-    changed = engine.process_event(event)  # hit 3 → complete
+    changed = engine.process_event(event)
+    assert changed is False
+    changed = engine.process_event(event)
     assert changed is True
 
 
@@ -316,14 +317,65 @@ def test_state_machine_isolates_same_sop_per_camera():
         status="detected",
         camera_id="camera-0",
     )
-    engine.process_event(event)
-    engine.process_event(event)
+    for _ in range(3):
+        engine.process_event(event)
 
     camera_0 = engine.get_instance("test", camera_id="camera-0")
     camera_1 = engine.get_instance("test", camera_id="camera-1")
 
     assert camera_0.step_statuses["s1"] == StepStatus.COMPLETED
     assert camera_1.step_statuses["s1"] == StepStatus.ACTIVE
+
+
+def test_start_sop_does_not_preseed_a_hit():
+    engine = StateMachineEngine()
+    instance = engine.start_sop(make_test_sop(), camera_id="camera-0")
+
+    assert instance._consecutive_hits["s1"] == 0
+
+
+def test_sparse_hits_do_not_complete_without_consecutive_frames():
+    engine = StateMachineEngine()
+    sop = make_confirm_sop(confirm_frames=3)
+    instance = engine.start_sop(sop, camera_id="camera-0")
+    hit = SopEvent(
+        sop_id=sop.sop_id,
+        step_id="s1",
+        step_name="Step 1",
+        status="detected",
+        camera_id="camera-0",
+    )
+
+    for _ in range(5):
+        engine.process_frame("camera-0", sop.sop_id, [hit])
+        engine.process_frame("camera-0", sop.sop_id, [])
+
+    assert instance.step_statuses["s1"] == StepStatus.ACTIVE
+    assert instance._consecutive_hits["s1"] == 0
+
+    for _ in range(2):
+        engine.process_frame("camera-0", sop.sop_id, [hit])
+    assert instance.step_statuses["s1"] == StepStatus.ACTIVE
+
+    engine.process_frame("camera-0", sop.sop_id, [hit])
+    assert instance.step_statuses["s1"] == StepStatus.COMPLETED
+
+
+def test_no_new_frame_does_not_change_hit_count():
+    engine = StateMachineEngine()
+    sop = make_confirm_sop(confirm_frames=3)
+    instance = engine.start_sop(sop, camera_id="camera-0")
+    hit = SopEvent(
+        sop_id=sop.sop_id,
+        step_id="s1",
+        step_name="Step 1",
+        status="detected",
+        camera_id="camera-0",
+    )
+    engine.process_frame("camera-0", sop.sop_id, [hit])
+
+    assert instance._consecutive_hits["s1"] == 1
+    assert instance._consecutive_hits["s1"] == 1
 
 
 def test_state_machine_filters_states_by_camera():

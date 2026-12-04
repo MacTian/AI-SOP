@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Make `confirm_frames` require exactly N consecutive detection frames and
+  reset the current step's hit counter on every missed inference frame.
 - Stream dataset uploads with size limits, reject unsafe ZIP members and model
   payloads, and resolve training checkpoints only through preset names or a
   SHA-256-pinned service model registry.

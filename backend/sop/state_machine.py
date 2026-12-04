@@ -229,7 +229,6 @@ class StateMachineEngine:
             if definition.steps:
                 first_step_id = definition.steps[0].step_id
                 instance.start_step(first_step_id)
-                instance._consecutive_hits[first_step_id] = 1
             self._instances[self._key(camera_id, definition.sop_id)] = instance
             logger.info(
                 f"Started SOP instance: {definition.sop_id} on camera {camera_id}"
@@ -277,6 +276,35 @@ class StateMachineEngine:
             if instance:
                 return instance.process_event(event)
             return False
+
+    def process_frame(
+        self,
+        camera_id: str,
+        sop_id: str,
+        events: list[SopEvent],
+    ) -> dict[str, bool]:
+        """Process one detection frame and reset active steps without a hit."""
+        with self._lock:
+            instance = self._instances.get(self._key(camera_id, sop_id))
+            if instance is None:
+                return {}
+
+            detected_steps = {
+                event.step_id
+                for event in events
+                if event.status == "detected"
+            }
+            for step_id, status in instance.step_statuses.items():
+                if (
+                    status == StepStatus.ACTIVE
+                    and step_id not in detected_steps
+                ):
+                    instance.reset_step_hits(step_id)
+
+            return {
+                event.step_id: instance.process_event(event)
+                for event in events
+            }
 
     def check_all_timeouts(self) -> dict[str, list[str]]:
         """Check timeouts for all instances."""
