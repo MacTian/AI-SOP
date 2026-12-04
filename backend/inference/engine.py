@@ -40,6 +40,7 @@ class InferenceEngine:
         self._latest_processed_frame: np.ndarray | None = None
         self._latest_annotated_frame: np.ndarray | None = None
         self._lock = threading.Lock()
+        self.detection_gate = threading.RLock()
         self._running = False
         self._thread: threading.Thread | None = None
         self._on_result_callback = None
@@ -82,8 +83,10 @@ class InferenceEngine:
 
     def _process_frame(self, processed: np.ndarray) -> DetectionResult:
         """Run one detect/annotate/metrics/callback cycle."""
-        result = self.detector.detect(processed)
-        annotated = self.detector.annotate_frame(processed, result)
+        with self.detection_gate:
+            detector = self.detector
+            result = detector.detect(processed)
+            annotated = detector.annotate_frame(processed, result)
 
         metrics.record_inference(
             self.camera_id,

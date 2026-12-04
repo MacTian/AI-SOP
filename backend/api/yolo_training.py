@@ -26,6 +26,7 @@ router = APIRouter(prefix="/api/training/yolo", tags=["YOLO Training"], dependen
 
 # Training state (thread-safe via lock)
 _train_lock = threading.Lock()
+_model_manager = None
 _train_state = {
     "status": "idle",  # idle | downloading | training | completed | stopped | error
     "current_epoch": 0,
@@ -42,6 +43,11 @@ _train_state = {
     "_start_time": None,
     "_warnings": [],       # stall / issue hints for the frontend
 }
+
+
+def set_model_manager(manager) -> None:
+    global _model_manager
+    _model_manager = manager
 
 # Base directories
 BASE_DIR = Path(__file__).parent.parent.parent
@@ -984,9 +990,12 @@ async def use_trained_model():
     if not path or not Path(path).exists():
         raise HTTPException(status_code=404, detail="No trained model available")
 
-    # Update global detector
-    from backend.api.labeling import _detector
-    if _detector is not None:
-        _detector.load_model(path)
-
-    return {"status": "ok", "model_path": path}
+    if _model_manager is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Model manager not initialized",
+        )
+    try:
+        return _model_manager.switch_model(path)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc

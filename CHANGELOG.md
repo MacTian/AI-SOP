@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Route model activation through a unified ModelManager that preloads every
+  candidate, locks out in-flight detection, atomically switches all live
+  camera engines, and restores old detectors on failure.
 - Replace long-lived JWT query parameters on MJPEG and WebSocket transports
   with short-lived, single-use, user/scope/resource-bound media tickets.
 - Replace sequential WebSocket sends with bounded per-client queues and writer

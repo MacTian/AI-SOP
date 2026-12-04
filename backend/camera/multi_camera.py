@@ -120,6 +120,10 @@ class MultiCameraManager:
             if engine.detector is not None
         ]
 
+    def get_engines(self) -> list[InferenceEngine]:
+        """Return live inference engines for model switching."""
+        return list(self._engines.values())
+
     def get_camera_descriptors(self) -> list[dict]:
         """Return active camera IDs with display-safe source labels."""
         return [

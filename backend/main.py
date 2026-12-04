@@ -17,6 +17,7 @@ from backend.camera.multi_camera import MultiCameraManager
 from backend.camera.preprocessor import ImagePreprocessor
 from backend.inference.factory import create_detector
 from backend.inference.engine import InferenceEngine
+from backend.inference.model_manager import ModelManager
 from backend.extractor.rule_engine import RuleEngine
 from backend.extractor.event import SopEvent
 from backend.sop.state_machine import StateMachineEngine
@@ -66,6 +67,7 @@ from backend.api.bindings import router as bindings_router
 from backend.api import bindings as bindings_api
 from backend.api.integrations import router as integrations_router
 from backend.api import integrations as integrations_api
+from backend.api import yolo_training as yolo_training_api
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -74,6 +76,7 @@ logger = logging.getLogger(__name__)
 camera: CameraCapture | None = None
 inference_engine: InferenceEngine | None = None
 detector = None
+model_manager: ModelManager | None = None
 multi_camera: MultiCameraManager | None = None
 state_machine: StateMachineEngine | None = None
 alert_manager: AlertManager | None = None
@@ -251,7 +254,8 @@ async def timeout_loop(interval: float):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup and shutdown lifecycle."""
-    global camera, inference_engine, detector, multi_camera, state_machine
+    global camera, inference_engine, detector, model_manager
+    global multi_camera, state_machine
     global alert_manager, rule_engine, event_dispatcher, dead_letter_store
     global _loop, _heartbeat_task, _timeout_task
 
@@ -267,6 +271,8 @@ async def lifespan(app: FastAPI):
     camera = CameraCapture()
     detector = create_detector()
     inference_engine = InferenceEngine(camera, detector)
+    model_manager = ModelManager(lambda: create_detector())
+    yolo_training_api.set_model_manager(model_manager)
     state_machine = StateMachineEngine(strict_order=settings.strict_order)
     alert_manager = AlertManager()
     rule_engine = RuleEngine()
@@ -560,6 +566,8 @@ async def lifespan(app: FastAPI):
             lambda cam_id, result: on_detection(cam_id, result)
         )
         results = multi_camera.start()
+        for engine in multi_camera.get_engines():
+            model_manager.register_engine(engine)
         for cam_id, ok in results.items():
             if ok:
                 logger.info(f"Multi-camera: /dev/video{cam_id} active")
@@ -575,6 +583,7 @@ async def lifespan(app: FastAPI):
         camera_ok = camera.start()
         if camera_ok:
             inference_engine.start()
+            model_manager.register_engine(inference_engine)
             active_camera_ids = ["default"]
         else:
             logger.warning("Camera not available - running in API-only mode")

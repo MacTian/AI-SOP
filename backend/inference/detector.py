@@ -23,6 +23,7 @@ class Detector(BaseDetector):
         self._config = config or settings
         self.confidence_threshold = self._config.confidence_threshold
         self._model = None
+        self.model_path: str | None = None
         self._class_names: list[str] = []
         self._is_mock = True
         self._degradation_reason: str | None = None
@@ -43,6 +44,7 @@ class Detector(BaseDetector):
                 logger.info(f"Model {path} not found, downloading {path}...")
                 self._model = YOLO(path, task="detect", verbose=False)
             self._class_names = list(self._model.names.values())
+            self.model_path = str(path)
             self._is_mock = False
             self._degradation_reason = None
             logger.info(f"YOLO model loaded: {len(self._class_names)} classes from {path}")

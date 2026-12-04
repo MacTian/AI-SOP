@@ -30,6 +30,7 @@ class OnnxDetector(BaseDetector):
         self.confidence_threshold = self._config.confidence_threshold
         self.input_size = (640, 640)  # (width, height)
         self._session = None
+        self.model_path: str | None = None
         self._input_name = "images"
         self._class_names: list[str] = []
         self._is_mock = True
@@ -72,6 +73,7 @@ class OnnxDetector(BaseDetector):
         self._check_provider()
         self._configure_input()
         self._class_names = self._load_class_names(path)
+        self.model_path = str(path)
         self._is_mock = False
         logger.info(
             f"ONNX model loaded: {len(self._class_names)} classes from {path} "
