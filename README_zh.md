@@ -207,7 +207,7 @@ SPA 模式（推荐）：
 | http://localhost:8000 | 完整应用（前端 + API + WebSocket） |
 | http://localhost:8000/docs | Swagger API 文档 |
 | `http://localhost:8000/health` | 运行指标与集成状态 |
-| `http://localhost:8000/video/stream?token=<JWT>` | 认证后的 MJPEG 视频流 |
+| `http://localhost:8000/video/stream?ticket=<media-ticket>` | 认证后的 MJPEG 视频流 |
 
 开发模式：
 
@@ -382,15 +382,17 @@ steps:
 ### 视频
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/video/stream?token=` | MJPEG 视频流，支持 Bearer Header 或查询参数 Token |
-| GET | `/video/snapshot?token=` | 单帧 JPEG 截图，支持 Bearer Header 或查询参数 Token |
-| GET | `/screenshots/{filename}` | 获取截图（Bearer 或查询参数 Token） |
+| GET | `/video/stream?ticket=` | MJPEG 视频流，支持 Bearer Header 或作用域 ticket |
+| GET | `/video/snapshot?ticket=` | 单帧 JPEG 截图，支持 Bearer Header 或作用域 ticket |
+| GET | `/screenshots/{filename}` | 使用 Bearer Header 获取截图 |
 | GET | `/video/cameras` | 列出活跃摄像头 ID 和脱敏源标签 |
-| GET | `/video/stream/{camera_id}?token=` | 指定摄像头 MJPEG 流 |
+| GET | `/video/stream/{camera_id}?ticket=` | 指定摄像头 MJPEG 流 |
 | POST | `/api/video/analyze` | 上传视频文件分析 |
 
-实时视频端点支持 `Authorization: Bearer <JWT>` 或 `?token=<JWT>`。
-前端使用查询参数 Token，因为浏览器 `<img>` 无法附加 Authorization Header。
+实时视频端点支持 API 客户端使用 `Authorization: Bearer <JWT>`，浏览器使用
+`POST /api/auth/media-ticket` 签发的短期一次性 `?ticket=`。通用 JWT 查询参数
+会被拒绝，ticket 绑定用户、传输类型和摄像头资源。
+浏览器 `<img>` 和 WebSocket 改用短期一次性 ticket，不再使用长期 JWT 查询参数。
 
 ### 训练
 | 方法 | 路径 | 说明 |
@@ -489,6 +491,7 @@ steps:
 | `SOP_WEBSOCKET_BROADCAST_QUEUE_SIZE` | 1000 | 进程级实时广播有界队列长度 |
 | `SOP_SECRET_KEY` | 未设置时自动生成 | JWT 签名密钥（生产环境请设置稳定的随机值） |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token 有效期（分钟） |
+| `SOP_MEDIA_TICKET_TTL_SECONDS` | 30 | MJPEG/WebSocket 一次性 ticket 有效期（秒） |
 | `SOP_INITIAL_ADMIN_PASSWORD` | "" | 首次生产启动必须配置，首次登录后强制改密 |
 | `SOP_DEMO_MODE` | false | 显式演示模式，仅该模式允许文档中的演示凭据 |
 | `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | SQLAlchemy 连接串；PostgreSQL 使用 `postgresql+psycopg://user:pass@host/db` |

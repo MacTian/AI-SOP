@@ -41,7 +41,12 @@ def get_db():
 def init_db():
     """Create all tables defined via Base metadata."""
     # Import all models so they register with Base
-    from backend.models import audit, integration_ack, user  # noqa: F401
+    from backend.models import (  # noqa: F401
+        audit,
+        integration_ack,
+        media_ticket,
+        user,
+    )
     Base.metadata.create_all(bind=engine)
     _run_migrations()
     _seed_admin()

@@ -2,8 +2,9 @@
 
 from datetime import datetime, timedelta, timezone
 from typing import Literal
+import re
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from jose import JWTError, jwt
 from pydantic import BaseModel, Field
@@ -13,6 +14,7 @@ from backend.audit import record_audit
 from backend.config import settings
 from backend.models.database import get_db
 from backend.models.user import User
+from backend.media_auth import issue_media_ticket
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
 
@@ -51,6 +53,14 @@ class UserInfo(BaseModel):
 class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str
+
+
+class MediaTicketRequest(BaseModel):
+    scope: Literal["video_stream", "snapshot", "websocket"]
+    resource: str
+
+
+_MEDIA_RESOURCE_RE = re.compile(r"^[a-zA-Z0-9_.:-]{1,128}$")
 
 
 def create_access_token(data: dict) -> str:
@@ -103,22 +113,6 @@ def get_current_user(
 ) -> User:
     """Decode JWT token and return the current user."""
     return _get_user_from_token(token, db)
-
-
-def get_current_user_flexible(
-    token: str | None = Query(default=None),
-    bearer_token: str | None = Depends(oauth2_optional),
-    db: Session = Depends(get_db),
-) -> User:
-    """Authenticate from an Authorization header or query token."""
-    raw_token = token or bearer_token
-    if not raw_token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    return _get_user_from_token(raw_token, db)
 
 
 def get_current_user_allow_password_change(
@@ -242,6 +236,43 @@ def change_password(
     )
     db.commit()
     return {"status": "password_changed"}
+
+
+@router.post("/media-ticket")
+def create_media_ticket(
+    request: MediaTicketRequest,
+    http_request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Issue an opaque short-lived ticket for browser media transports."""
+    resource = request.resource.strip()
+    if not _MEDIA_RESOURCE_RE.fullmatch(resource):
+        raise HTTPException(status_code=400, detail="Invalid media resource")
+    ticket, expires_at = issue_media_ticket(
+        db,
+        current_user,
+        scope=request.scope,
+        resource=resource,
+    )
+    record_audit(
+        db,
+        actor=current_user.username,
+        action="auth.media_ticket",
+        target=resource,
+        detail={"scope": request.scope},
+        request=http_request,
+    )
+    db.commit()
+    return {
+        "ticket": ticket,
+        "scope": request.scope,
+        "resource": resource,
+        "expires_at": datetime.fromtimestamp(
+            expires_at,
+            tz=timezone.utc,
+        ).isoformat(),
+    }
 
 
 # --- Role enforcement ---

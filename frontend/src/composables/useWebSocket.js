@@ -1,4 +1,5 @@
 import { ref, onMounted, onUnmounted } from 'vue'
+import { issueMediaTicket } from '../api/media'
 
 export function useWebSocket(url) {
   const data = ref(null)
@@ -10,7 +11,7 @@ export function useWebSocket(url) {
   const MAX_RETRIES = 10
   let stopped = false
 
-  function connect() {
+  async function connect() {
     if (stopped) return
 
     const token = localStorage.getItem('token')
@@ -19,9 +20,23 @@ export function useWebSocket(url) {
       return
     }
 
+    let ticket
+    try {
+      ticket = await issueMediaTicket('websocket', 'ws')
+    } catch (err) {
+      console.error('WebSocket ticket request failed:', err)
+      if (!stopped && retryCount < MAX_RETRIES) {
+        retryCount++
+        reconnectTimer = setTimeout(connect, retryDelay)
+        retryDelay = Math.min(retryDelay * 2, 30000)
+      }
+      return
+    }
+    if (stopped) return
+
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
     const baseUrl = url || `${protocol}//${window.location.host}/ws`
-    const wsUrl = `${baseUrl}?token=${encodeURIComponent(token)}`
+    const wsUrl = `${baseUrl}?ticket=${encodeURIComponent(ticket)}`
 
     ws = new WebSocket(wsUrl)
 

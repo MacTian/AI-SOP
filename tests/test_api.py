@@ -411,7 +411,17 @@ def test_video_snapshot_requires_auth_and_camera(client, auth_headers):
 
     token = auth_headers["Authorization"].split(" ", 1)[1]
     query_authenticated = client.get(f"/video/snapshot?token={token}")
-    assert query_authenticated.status_code == 503
+    assert query_authenticated.status_code == 401
+
+    ticket_response = client.post(
+        "/api/auth/media-ticket",
+        headers=auth_headers,
+        json={"scope": "snapshot", "resource": "default"},
+    )
+    assert ticket_response.status_code == 200
+    ticket = ticket_response.json()["ticket"]
+    ticket_authenticated = client.get(f"/video/snapshot?ticket={ticket}")
+    assert ticket_authenticated.status_code == 503
 
 
 def test_screenshot_requires_auth_and_is_served(client, auth_headers):
@@ -460,14 +470,18 @@ def test_ws_rejects_missing_token(client):
     assert exc_info.value.code == 4001
 
 
-def test_ws_accepts_valid_token(client):
+def test_ws_accepts_valid_media_ticket(client, auth_headers):
     from starlette.websockets import WebSocketDisconnect
+    response = client.post(
+        "/api/auth/media-ticket",
+        headers=auth_headers,
+        json={"scope": "websocket", "resource": "ws"},
+    )
+    assert response.status_code == 200
 
-    from tests.helpers import login_admin
-
-    token = login_admin(client)
-
-    with client.websocket_connect(f"/ws?token={token}") as ws:
+    with client.websocket_connect(
+        f"/ws?ticket={response.json()['ticket']}"
+    ) as ws:
         ws.send_text("ping")
         assert ws.receive_json()["type"] == "pong"
 

@@ -97,6 +97,7 @@ class Settings(BaseSettings):
     token_expire_minutes: int = 480  # 8 hours
     initial_admin_password: str = ""
     password_min_length: int = 12
+    media_ticket_ttl_seconds: int = 30
 
     # External event integration
     webhook_url: str = ""

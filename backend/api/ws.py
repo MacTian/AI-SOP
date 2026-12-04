@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from backend.config import settings
+from backend.media_auth import consume_media_ticket
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -228,30 +229,29 @@ async def websocket_endpoint(ws: WebSocket):
     # it from a transport failure.
     await ws.accept()
 
-    # Authenticate via query param token
-    token = ws.query_params.get("token")
-    if not token:
-        await ws.close(code=4001, reason="Missing token")
-        return
-
     try:
-        # Must use the same JWT library as auth.py (python-jose); PyJWT is not a
-        # dependency of this project, so `import jwt` would always fail here.
-        from jose import jwt
-
-        payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
-        username = payload.get("sub")
-        if not username:
-            await ws.close(code=4001, reason="Invalid token")
-            return
-
-        # Re-check the database so deleted/disabled users lose WebSocket access.
         from backend.models.database import SessionLocal
         from backend.models.user import User
+        from backend.api.auth import _get_user_from_token
 
         db = SessionLocal()
         try:
-            user = db.query(User).filter(User.username == username).first()
+            user = None
+            authorization = ws.headers.get("authorization", "")
+            if authorization.lower().startswith("bearer "):
+                user = _get_user_from_token(
+                    authorization.split(None, 1)[1],
+                    db,
+                )
+            else:
+                ticket = ws.query_params.get("ticket")
+                if ticket:
+                    user = consume_media_ticket(
+                        db,
+                        ticket,
+                        scope="websocket",
+                        resource="ws",
+                    )
             if (
                 user is None
                 or not getattr(user, "is_active", True)

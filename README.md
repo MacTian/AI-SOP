@@ -216,7 +216,7 @@ docker compose up --build
 | http://localhost:8000 | Full application (frontend + API + WebSocket) |
 | http://localhost:8000/docs | Swagger API documentation |
 | `http://localhost:8000/health` | Runtime and integration metrics |
-| `http://localhost:8000/video/stream?token=<JWT>` | Authenticated MJPEG video stream |
+| `http://localhost:8000/video/stream?ticket=<media-ticket>` | Authenticated MJPEG video stream |
 
 **Development Mode:**
 
@@ -391,16 +391,17 @@ steps:
 ### Video
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/video/stream?token=` | MJPEG video stream using Bearer header or query token |
-| GET | `/video/snapshot?token=` | Single JPEG snapshot using Bearer header or query token |
-| GET | `/screenshots/{filename}` | Get screenshot file (Bearer or query token required) |
+| GET | `/video/stream?ticket=` | MJPEG video stream using Bearer header or scoped ticket |
+| GET | `/video/snapshot?ticket=` | Single JPEG snapshot using Bearer header or scoped ticket |
+| GET | `/screenshots/{filename}` | Get screenshot file with Bearer header |
 | GET | `/video/cameras` | List active camera IDs and display-safe source labels |
-| GET | `/video/stream/{camera_id}?token=` | Specific camera MJPEG stream |
+| GET | `/video/stream/{camera_id}?ticket=` | Specific camera MJPEG stream |
 | POST | `/api/video/analyze` | Upload video file for analysis |
 
-Live video endpoints accept either `Authorization: Bearer <JWT>` or `?token=<JWT>`.
-The frontend uses the query token because browser `<img>` tags cannot attach an
-Authorization header.
+Live video endpoints accept `Authorization: Bearer <JWT>` for API clients, or a
+short-lived one-use `?ticket=` minted by `POST /api/auth/media-ticket`.
+General JWT query parameters are rejected. Browser `<img>` and WebSocket
+clients use tickets scoped to the user, transport, and camera/resource.
 
 ### Training
 | Method | Path | Description |
@@ -499,6 +500,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_WEBSOCKET_BROADCAST_QUEUE_SIZE` | 1000 | Bounded process-wide real-time broadcast queue |
 | `SOP_SECRET_KEY` | Auto-generated if unset | JWT signing key (set a stable random value in production) |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token expiration (minutes) |
+| `SOP_MEDIA_TICKET_TTL_SECONDS` | 30 | Lifetime of one-use MJPEG/WebSocket tickets |
 | `SOP_INITIAL_ADMIN_PASSWORD` | "" | Required on first production startup; user must change it after login |
 | `SOP_DEMO_MODE` | false | Explicit demo mode; only this mode permits the documented demo credentials |
 | `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | SQLAlchemy URL; PostgreSQL uses `postgresql+psycopg://user:pass@host/db` |

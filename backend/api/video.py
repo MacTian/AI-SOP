@@ -7,10 +7,17 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
 
-from backend.api.auth import get_current_user_flexible
+from backend.api.auth import (
+    _get_user_from_token,
+    get_current_user,
+    oauth2_optional,
+)
+from backend.media_auth import consume_media_ticket
+from backend.models.database import get_db
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Video"])
@@ -24,6 +31,39 @@ _inference_engine = None
 _multi_camera = None
 
 SCREENSHOTS_DIR = Path(__file__).parent.parent.parent / "screenshots"
+
+
+def get_media_user(
+    request: Request,
+    ticket: str | None = Query(default=None),
+    bearer_token: str | None = Depends(oauth2_optional),
+    db: Session = Depends(get_db),
+):
+    """Authorize media via Authorization header or a scoped single-use ticket."""
+    if bearer_token:
+        return _get_user_from_token(bearer_token, db)
+    if not ticket:
+        raise HTTPException(status_code=401, detail="Missing media ticket")
+
+    scope = (
+        "snapshot"
+        if request.url.path.endswith("/video/snapshot")
+        else "video_stream"
+    )
+    resource = (
+        request.path_params.get("camera_id")
+        or request.query_params.get("camera_id")
+        or "default"
+    )
+    user = consume_media_ticket(
+        db,
+        ticket,
+        scope=scope,
+        resource=resource,
+    )
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid media ticket")
+    return user
 
 
 def set_capture(capture):
@@ -126,7 +166,7 @@ async def generate_mjpeg():
 
 
 @router.get("/video/stream")
-async def video_stream(_user=Depends(get_current_user_flexible)):
+async def video_stream(_user=Depends(get_media_user)):
     """MJPEG video stream endpoint. Viewable in browser <img> tag."""
     return StreamingResponse(
         generate_mjpeg(),
@@ -135,7 +175,10 @@ async def video_stream(_user=Depends(get_current_user_flexible)):
 
 
 @router.get("/video/snapshot")
-async def video_snapshot(_user=Depends(get_current_user_flexible)):
+async def video_snapshot(
+    camera_id: str = "default",
+    _user=Depends(get_media_user),
+):
     """Get a single JPEG snapshot with detection boxes."""
     from fastapi.responses import Response
 
@@ -205,7 +248,7 @@ def save_screenshot(
 @router.get("/screenshots/{filename}")
 async def get_screenshot(
     filename: str,
-    _user=Depends(get_current_user_flexible),
+    _user=Depends(get_current_user),
 ):
     """Serve a saved screenshot image."""
     from fastapi.responses import Response
@@ -222,7 +265,7 @@ async def get_screenshot(
 
 
 @router.get("/video/cameras")
-async def list_cameras(_user=Depends(get_current_user_flexible)):
+async def list_cameras(_user=Depends(get_current_user)):
     """List active cameras in multi-camera mode."""
     if _multi_camera is None:
         return {"cameras": [], "mode": "single"}
@@ -235,7 +278,7 @@ async def list_cameras(_user=Depends(get_current_user_flexible)):
 @router.get("/video/stream/{camera_id}")
 async def video_stream_camera(
     camera_id: str,
-    _user=Depends(get_current_user_flexible),
+    _user=Depends(get_media_user),
 ):
     """MJPEG stream for a specific camera in multi-camera mode."""
     if _multi_camera is None:

@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Replace long-lived JWT query parameters on MJPEG and WebSocket transports
+  with short-lived, single-use, user/scope/resource-bound media tickets.
 - Replace sequential WebSocket sends with bounded per-client queues and writer
   tasks, and use one bounded broadcast queue with explicit drop accounting.
 - Move VideoCapture creation, reads, reconnects, and release into the capture
