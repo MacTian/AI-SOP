@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Stream dataset uploads with size limits, reject unsafe ZIP members and model
+  payloads, and resolve training checkpoints only through preset names or a
+  SHA-256-pinned service model registry.
 - Require `SOP_INITIAL_ADMIN_PASSWORD` for first production startup, restrict
   `admin/admin123` to explicit demo mode, and force a password change before
   any other authenticated API is available.

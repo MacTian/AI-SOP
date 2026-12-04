@@ -468,6 +468,13 @@ steps:
 | `SOP_INFERENCE_STRICT` | false | 失败时抛错，而非静默降级 mock |
 | `SOP_RKNN_MODEL_PATH` | models/yolo26n.rknn | RKNN 模型路径（RK3588） |
 | `SOP_TENSORRT_ENGINE_PATH` | models/yolo26n.engine | TensorRT engine 路径（CUDA 主机） |
+| `SOP_MODEL_REGISTRY_PATH` | models/trusted_models.json | 非预置可信 `.pt` 的 SHA-256 注册表 |
+| `SOP_TRAINING_UPLOAD_MAX_BYTES` | 536870912 | 数据集 ZIP 最大上传字节数 |
+| `SOP_TRAINING_ZIP_MAX_UNCOMPRESSED_BYTES` | 8589934592 | 解压后数据集最大字节数 |
+| `SOP_TRAINING_ZIP_MAX_MEMBERS` | 20000 | ZIP 最大成员数 |
+| `SOP_TRAINING_ZIP_MAX_COMPRESSION_RATIO` | 100 | 大文件最大压缩比 |
+| `SOP_TRAINING_ZIP_EXTRACT_TIMEOUT_SECONDS` | 300 | 解压超时时间 |
+| `SOP_TRAINING_MIN_FREE_BYTES` | 1073741824 | 解压前必须保留的磁盘空间 |
 | `SOP_LSTM_MODEL_PATH` | backend/inference/models/lstm_step_classifier.pt | 时序模型路径 |
 | `SOP_LSTM_MIN_CONFIDENCE` | 0.5 | 时序动作最低置信度 |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | 默认命中帧确认数 |

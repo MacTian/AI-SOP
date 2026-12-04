@@ -478,6 +478,13 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_INFERENCE_STRICT` | false | Raise instead of silently falling back to mock |
 | `SOP_RKNN_MODEL_PATH` | models/yolo26n.rknn | RKNN model path (RK3588) |
 | `SOP_TENSORRT_ENGINE_PATH` | models/yolo26n.engine | TensorRT engine path (CUDA host) |
+| `SOP_MODEL_REGISTRY_PATH` | models/trusted_models.json | SHA-256 registry for non-preset trusted `.pt` models |
+| `SOP_TRAINING_UPLOAD_MAX_BYTES` | 536870912 | Maximum dataset ZIP upload size |
+| `SOP_TRAINING_ZIP_MAX_UNCOMPRESSED_BYTES` | 8589934592 | Maximum extracted dataset size |
+| `SOP_TRAINING_ZIP_MAX_MEMBERS` | 20000 | Maximum ZIP member count |
+| `SOP_TRAINING_ZIP_MAX_COMPRESSION_RATIO` | 100 | Maximum compression ratio for large members |
+| `SOP_TRAINING_ZIP_EXTRACT_TIMEOUT_SECONDS` | 300 | Dataset extraction timeout |
+| `SOP_TRAINING_MIN_FREE_BYTES` | 1073741824 | Free-space reserve required before extraction |
 | `SOP_LSTM_MODEL_PATH` | backend/inference/models/lstm_step_classifier.pt | Temporal model path |
 | `SOP_LSTM_MIN_CONFIDENCE` | 0.5 | Minimum temporal-model action confidence |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | Default hit-frame confirmation count |

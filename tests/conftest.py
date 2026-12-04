@@ -22,6 +22,7 @@ else:
     os.environ["SOP_DATABASE_URL"] = f"sqlite:///{_TEST_DB.name}"
 os.environ["SOP_INITIAL_ADMIN_PASSWORD"] = "Test-Admin-Initial-42"
 os.environ["SOP_DEMO_MODE"] = "false"
+os.environ["SOP_CAMERA_ENABLED"] = "false"
 
 # Keep SOP YAML, bindings, and dead-letter files inside a temp directory so a
 # failing test cannot leak artifacts into the repository.

@@ -48,6 +48,15 @@ class Settings(BaseSettings):
     inference_provider: str = "CPUExecutionProvider"
     inference_device: str = ""  # torch device, e.g. "cpu", "cuda:0"; blank = auto
     inference_strict: bool = False  # fail instead of silently falling back to mock
+    model_registry_path: str = str(
+        Path(__file__).parent.parent / "models" / "trusted_models.json"
+    )
+    training_upload_max_bytes: int = 512 * 1024 * 1024
+    training_zip_max_uncompressed_bytes: int = 8 * 1024 * 1024 * 1024
+    training_zip_max_members: int = 20000
+    training_zip_max_compression_ratio: float = 100.0
+    training_zip_extract_timeout_seconds: float = 300.0
+    training_min_free_bytes: int = 1024 * 1024 * 1024
     lstm_model_path: str = str(
         Path(__file__).parent / "inference" / "models" /
         "lstm_step_classifier.pt"
