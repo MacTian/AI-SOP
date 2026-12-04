@@ -1,5 +1,9 @@
 """SQLite database initialization and session management."""
 
+from pathlib import Path
+
+from alembic.config import Config as AlembicConfig
+from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker, declarative_base
@@ -48,9 +52,42 @@ def init_db():
         outbox,
         user,
     )
+    if engine.dialect.name != "sqlite":
+        _verify_alembic_revision(engine)
+        _seed_admin()
+        return
     Base.metadata.create_all(bind=engine)
     _run_migrations()
     _seed_admin()
+
+
+def _verify_alembic_revision(connectable=None) -> None:
+    """Fail startup unless the schema is at the single Alembic head."""
+    root = Path(__file__).resolve().parents[2]
+    config = AlembicConfig(str(root / "alembic.ini"))
+    script = ScriptDirectory.from_config(config)
+    heads = set(script.get_heads())
+    if len(heads) != 1:
+        raise RuntimeError(
+            f"Expected exactly one Alembic head, found {sorted(heads)}"
+        )
+    expected = next(iter(heads))
+    bind = connectable or engine
+    try:
+        with bind.connect() as connection:
+            row = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).first()
+    except Exception as exc:
+        raise RuntimeError(
+            "Database has no valid Alembic revision; run 'alembic upgrade head'"
+        ) from exc
+    current = row[0] if row else None
+    if current != expected:
+        raise RuntimeError(
+            "Database Alembic revision is not current: "
+            f"expected {expected}, found {current}"
+        )
 
 
 def _run_migrations():

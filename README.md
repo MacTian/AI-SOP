@@ -719,10 +719,11 @@ Alembic before starting production instances:
 alembic upgrade head
 ```
 
-The initial revision (`0001_initial`) creates users, operation records,
-integration acks, audit events, and the SQLite append-only triggers. The
-application still creates missing tables at startup for pilot/SQLite
-convenience; production upgrades should use reviewed Alembic revisions.
+The migration chain creates users, operation records, integration acks, media
+tickets, outbox events, audit events, and append-only audit triggers. SQLite
+still creates missing pilot tables at startup. PostgreSQL never uses
+`create_all`; startup fails unless `alembic_version` exactly matches the
+single current head.
 
 Multi-worker or multi-instance deployments must set a stable
 `SOP_SECRET_KEY`; otherwise each process generates its own key and tokens are

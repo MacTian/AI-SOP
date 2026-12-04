@@ -22,6 +22,10 @@ export SOP_DATABASE_URL='postgresql+psycopg://sop:secret@db:5432/sop'
 alembic upgrade head
 ```
 
+Application startup verifies that PostgreSQL is at the single current Alembic
+head. Starting against an empty or stale schema fails instead of creating
+unversioned tables.
+
 ## 3. Dry run, then copy
 
 ```bash

@@ -692,9 +692,10 @@ SQLite 上通过触发器拒绝 `audit_events` 的 `UPDATE`/`DELETE`。PostgreSQ
 alembic upgrade head
 ```
 
-首个 revision（`0001_initial`）创建 users、operation_records、
-integration_acks、audit_events 以及 SQLite 追加式触发器。应用启动仍会为
-试点/SQLite 创建缺失表；生产升级应使用经过评审的 Alembic revision。
+迁移链创建 users、operation_records、integration_acks、media_tickets、
+outbox_events、audit_events 以及追加式审计触发器。SQLite 试点模式仍会
+补建缺失表；PostgreSQL 不再使用裸 `create_all`，启动时必须精确匹配当前
+唯一 Alembic head。
 
 已有 SQLite 试点数据迁移到 PostgreSQL，请按
 [SQLite → PostgreSQL 迁移指南](docs/deployment/postgres-migration.md) 操作。

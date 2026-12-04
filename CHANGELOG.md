@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Require PostgreSQL startup to match the single Alembic head instead of
+  creating unversioned tables, and make concurrent integration ACK upserts
+  idempotent under PostgreSQL.
 - Persist bridge pending writes and completed event IDs in SQLite, resume
   deadlines after restart, serialize MQTT callback/tick access, and use a
   stable MQTT client ID with a persistent session.
