@@ -105,7 +105,8 @@ bash scripts/run_frontend.sh
 | `SOP_ALERT_COOLDOWN` | 30 | 重复告警冷却时间（秒） |
 | `SOP_SECRET_KEY` | (内置默认) | JWT 签名密钥 |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | JWT 过期时间 |
-| `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | 默认管理员密码 |
+| `SOP_INITIAL_ADMIN_PASSWORD` | "" | 首次生产启动必须配置，首次登录强制改密 |
+| `SOP_DEMO_MODE` | false | 仅显式开启的演示模式允许 `admin123` |
 | `SOP_INTEGRATION_ACK_TOKEN` | "" | ack API 的设备 token（可选） |
 | `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | 数据库连接串（PostgreSQL: `postgresql+psycopg://...`） |
 
@@ -249,7 +250,8 @@ SOP 定义文件存放在 `sop_definitions/`，模板存放在 `sop_definitions/
 
 - **users**: `id`, `username`(unique), `hashed_password`, `role`(admin/operator), `created_at`
 - **operation_records**: `id`, `sop_id`(indexed), `step_id`, `step_name`, `status`, `confidence`, `details`(JSON), `screenshot_path`, `timestamp`
-- 首次运行自动迁移，种子管理员 `admin/admin123`
+- 首次运行自动迁移；生产必须配置初始管理员密码，演示模式才允许
+  `admin/admin123`，且首次登录强制改密
 
 ## Key Design Patterns
 

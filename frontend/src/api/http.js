@@ -18,7 +18,15 @@ http.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       localStorage.removeItem('token')
+      localStorage.removeItem('password_change_required')
       router.push('/login')
+    }
+    if (
+      error.response?.status === 403
+      && error.response?.data?.detail === 'Password change required'
+    ) {
+      localStorage.setItem('password_change_required', 'true')
+      router.push('/change-password')
     }
     return Promise.reject(error)
   }

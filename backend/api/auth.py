@@ -38,12 +38,19 @@ oauth2_optional = OAuth2PasswordBearer(
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    must_change_password: bool = False
 
 
 class UserInfo(BaseModel):
     id: int
     username: str
     role: str
+    must_change_password: bool = False
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
 
 
 def create_access_token(data: dict) -> str:
@@ -53,7 +60,19 @@ def create_access_token(data: dict) -> str:
     return jwt.encode(to_encode, settings.secret_key, algorithm="HS256")
 
 
-def _get_user_from_token(token: str, db: Session) -> User:
+def _password_change_required_exception() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Password change required",
+    )
+
+
+def _get_user_from_token(
+    token: str,
+    db: Session,
+    *,
+    allow_pending_password_change: bool = False,
+) -> User:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Invalid or expired token",
@@ -70,6 +89,11 @@ def _get_user_from_token(token: str, db: Session) -> User:
     user = db.query(User).filter(User.username == username).first()
     if user is None or not getattr(user, "is_active", True):
         raise credentials_exception
+    if (
+        getattr(user, "must_change_password", False)
+        and not allow_pending_password_change
+    ):
+        raise _password_change_required_exception()
     return user
 
 
@@ -95,6 +119,18 @@ def get_current_user_flexible(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return _get_user_from_token(raw_token, db)
+
+
+def get_current_user_allow_password_change(
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> User:
+    """Authenticate a pending-password user for bootstrap-only endpoints."""
+    return _get_user_from_token(
+        token,
+        db,
+        allow_pending_password_change=True,
+    )
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -127,6 +163,9 @@ def login(
             detail="Inactive user",
         )
 
+    must_change_password = bool(
+        getattr(user, "must_change_password", False)
+    )
     token = create_access_token(data={"sub": user.username, "role": user.role})
     record_audit(
         db,
@@ -136,13 +175,73 @@ def login(
         request=request,
     )
     db.commit()
-    return TokenResponse(access_token=token)
+    return TokenResponse(
+        access_token=token,
+        must_change_password=must_change_password,
+    )
 
 
 @router.get("/me", response_model=UserInfo)
-def get_me(current_user: User = Depends(get_current_user)):
+def get_me(
+    current_user: User = Depends(get_current_user_allow_password_change),
+):
     """Return current authenticated user info."""
-    return UserInfo(id=current_user.id, username=current_user.username, role=current_user.role)
+    return UserInfo(
+        id=current_user.id,
+        username=current_user.username,
+        role=current_user.role,
+        must_change_password=bool(
+            getattr(current_user, "must_change_password", False)
+        ),
+    )
+
+
+@router.post("/change-password")
+def change_password(
+    request: ChangePasswordRequest,
+    http_request: Request,
+    current_user: User = Depends(get_current_user_allow_password_change),
+    db: Session = Depends(get_db),
+):
+    """Change the current password and clear the bootstrap requirement."""
+    if not _verify_password(
+        request.current_password,
+        current_user.hashed_password,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect",
+        )
+    if request.new_password == request.current_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must differ from current password",
+        )
+    if len(request.new_password) < settings.password_min_length:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "New password must be at least "
+                f"{settings.password_min_length} characters"
+            ),
+        )
+    if request.new_password == "admin123":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The demo password cannot be used in production",
+        )
+
+    current_user.hashed_password = _hash_password(request.new_password)
+    current_user.must_change_password = False
+    record_audit(
+        db,
+        actor=current_user.username,
+        action="auth.password_change",
+        target=current_user.username,
+        request=http_request,
+    )
+    db.commit()
+    return {"status": "password_changed"}
 
 
 # --- Role enforcement ---
@@ -221,13 +320,13 @@ users_router = APIRouter(
 
 class UserCreateRequest(BaseModel):
     username: str = Field(min_length=1)
-    password: str = Field(min_length=4)
+    password: str = Field(min_length=12)
     role: Literal["admin", "operator", "viewer"] = "operator"
 
 
 class UserUpdateRequest(BaseModel):
     role: Literal["admin", "operator", "viewer"] | None = None
-    password: str | None = Field(default=None, min_length=4)
+    password: str | None = Field(default=None, min_length=12)
     is_active: bool | None = None
 
 
@@ -237,6 +336,9 @@ def _user_dict(user: User) -> dict:
         "username": user.username,
         "role": user.role,
         "is_active": bool(getattr(user, "is_active", True)),
+        "must_change_password": bool(
+            getattr(user, "must_change_password", False)
+        ),
         "created_at": (
             user.created_at.isoformat() if user.created_at else None
         ),
@@ -274,6 +376,7 @@ def create_user(
         hashed_password=_hash_password(request.password),
         role=request.role,
         is_active=True,
+        must_change_password=True,
     )
     db.add(user)
     db.flush()
@@ -322,6 +425,7 @@ def update_user(
         user.is_active = request.is_active
     if request.password is not None:
         user.hashed_password = _hash_password(request.password)
+        user.must_change_password = True
 
     record_audit(
         db,

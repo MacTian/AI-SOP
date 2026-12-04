@@ -26,13 +26,14 @@ cd frontend && npm install
 # Backend: http://localhost:8000
 
 # Option C: Docker
+export SOP_INITIAL_ADMIN_PASSWORD='choose-a-long-unique-password'
 docker compose up --build
 ```
 
 ### 3. Login
 - Username: `admin`
-- Password: `admin123`
-- **Important**: Change password after first login!
+- Password: the `SOP_INITIAL_ADMIN_PASSWORD` you configured
+- **Important**: The first login requires a password change.
 
 ## Main Features
 - 📹 Real-time video monitoring with AI detection
@@ -44,9 +45,10 @@ docker compose up --build
 
 ## Default Admin Credentials
 **Username:** `admin`  
-**Password:** `admin123`
+**Password:** configured through `SOP_INITIAL_ADMIN_PASSWORD`
 
-⚠️ **Security Warning:** Change default password in production!
+Local demos may explicitly set `SOP_DEMO_MODE=true`, which allows
+`admin/admin123`; the first login still forces a password change.
 
 ## Documentation
 - [Full English Documentation](README.md)

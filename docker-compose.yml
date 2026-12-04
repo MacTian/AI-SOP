@@ -14,7 +14,6 @@ services:
       - SOP_CONFIDENCE_THRESHOLD=0.5
       - SOP_INFERENCE_INTERVAL=0.5
       - SOP_DEFAULT_CONFIRM_FRAMES=3
-      - SOP_DEFAULT_ADMIN_PASSWORD=admin123
     devices:
       - /dev/video0:/dev/video0
     restart: unless-stopped

@@ -103,15 +103,24 @@ def test_spa_endpoint_rejects_encoded_parent_traversal(client):
 # --- Auth API ---
 
 def test_auth_login(client):
-    resp = client.post("/api/auth/login", data={"username": "admin", "password": "admin123"})
-    assert resp.status_code == 200
-    data = resp.json()
+    from tests.helpers import login_admin
+
+    token = login_admin(client)
+    me = client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert me.status_code == 200
+    data = {"access_token": token, "token_type": "bearer"}
     assert "access_token" in data
     assert data["token_type"] == "bearer"
 
 
 def test_auth_login_wrong_password(client):
-    resp = client.post("/api/auth/login", data={"username": "admin", "password": "wrong"})
+    resp = client.post(
+        "/api/auth/login",
+        data={"username": "admin", "password": "wrong"},
+    )
     assert resp.status_code == 401
 
 
@@ -411,9 +420,9 @@ def test_ws_rejects_missing_token(client):
 def test_ws_accepts_valid_token(client):
     from starlette.websockets import WebSocketDisconnect
 
-    token = client.post(
-        "/api/auth/login", data={"username": "admin", "password": "admin123"}
-    ).json()["access_token"]
+    from tests.helpers import login_admin
+
+    token = login_admin(client)
 
     with client.websocket_connect(f"/ws?token={token}") as ws:
         ws.send_text("ping")

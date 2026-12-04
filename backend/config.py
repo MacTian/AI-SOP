@@ -14,7 +14,8 @@ class Settings(BaseSettings):
     """Global application settings, loaded from env vars or .env file."""
 
     app_name: str = "AI SOP Monitor"
-    debug: bool = True
+    debug: bool = False
+    demo_mode: bool = False
 
     # Camera
     camera_enabled: bool = True
@@ -79,7 +80,8 @@ class Settings(BaseSettings):
     # Auth
     secret_key: str = "sop-monitor-secret-key-change-in-production"
     token_expire_minutes: int = 480  # 8 hours
-    default_admin_password: str = "admin123"
+    initial_admin_password: str = ""
+    password_min_length: int = 12
 
     # External event integration
     webhook_url: str = ""

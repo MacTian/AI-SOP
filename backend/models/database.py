@@ -85,6 +85,16 @@ def _run_migrations():
                 ))
                 conn.commit()
                 logger.info("Migration: added is_active column to users")
+            if "must_change_password" not in columns:
+                conn.execute(text(
+                    "ALTER TABLE users "
+                    "ADD COLUMN must_change_password "
+                    "BOOLEAN NOT NULL DEFAULT 0"
+                ))
+                conn.commit()
+                logger.info(
+                    "Migration: added must_change_password column to users"
+                )
         except Exception as e:
             logger.debug(f"User migration check skipped: {e}")
 
@@ -120,20 +130,36 @@ def _seed_admin():
     db = SessionLocal()
     try:
         if db.query(User).count() == 0:
+            password = settings.initial_admin_password.strip()
+            if not password:
+                if not settings.demo_mode:
+                    raise RuntimeError(
+                        "Initial admin password is required. Set "
+                        "SOP_INITIAL_ADMIN_PASSWORD before first startup, "
+                        "or explicitly enable SOP_DEMO_MODE for a demo."
+                    )
+                password = "admin123"
+            if password == "admin123" and not settings.demo_mode:
+                raise RuntimeError(
+                    "The demo admin password is forbidden in production. "
+                    "Set SOP_INITIAL_ADMIN_PASSWORD."
+                )
             hashed = bcrypt.hashpw(
-                settings.default_admin_password.encode("utf-8"),
+                password.encode("utf-8"),
                 bcrypt.gensalt()
             ).decode("utf-8")
             admin = User(
                 username="admin",
                 hashed_password=hashed,
                 role="admin",
+                must_change_password=True,
             )
             db.add(admin)
             db.commit()
             logger.info("Seeded default admin user (admin)")
     except Exception as e:
         db.rollback()
-        logger.debug(f"Admin seed skipped: {e}")
+        logger.error("Admin bootstrap failed: %s", e)
+        raise
     finally:
         db.close()

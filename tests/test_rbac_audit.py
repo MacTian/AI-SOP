@@ -16,14 +16,24 @@ def _cleanup_rbac_sops():
         path.unlink(missing_ok=True)
 
 
+from tests.helpers import (
+    TEST_USER_INITIAL_PASSWORD,
+    TEST_USER_PASSWORD,
+    change_password,
+    login,
+)
+
+
 def _login(client, username, password):
-    return client.post(
-        "/api/auth/login",
-        data={"username": username, "password": password},
-    )
+    return login(client, username, password)
 
 
-def _create_user(client, admin_headers, role, password="pass123"):
+def _create_user(
+    client,
+    admin_headers,
+    role,
+    password=TEST_USER_INITIAL_PASSWORD,
+):
     username = f"user_{uuid4().hex[:8]}"
     response = client.post(
         "/api/auth/users",
@@ -38,7 +48,16 @@ def _user_headers(client, admin_headers, role):
     user, username, password = _create_user(client, admin_headers, role)
     login = _login(client, username, password)
     assert login.status_code == 200, login.text
-    token = login.json()["access_token"]
+    payload = login.json()
+    token = payload["access_token"]
+    if payload.get("must_change_password"):
+        changed = change_password(
+            client,
+            token,
+            password,
+            TEST_USER_PASSWORD,
+        )
+        assert changed.status_code == 200, changed.text
     return user, {"Authorization": f"Bearer {token}"}
 
 

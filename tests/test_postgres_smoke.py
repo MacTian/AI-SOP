@@ -14,18 +14,15 @@ def test_postgres_app_boots_and_authenticates():
     from fastapi.testclient import TestClient
 
     from backend.main import app
+    from tests.helpers import login_admin
 
     with TestClient(app) as client:
-        login = client.post(
-            "/api/auth/login",
-            data={"username": "admin", "password": "admin123"},
-        )
-        assert login.status_code == 200, login.text
+        token = login_admin(client)
 
         assert client.get("/health").status_code == 200
 
         headers = {
-            "Authorization": f"Bearer {login.json()['access_token']}"
+            "Authorization": f"Bearer {token}"
         }
         users = client.get("/api/auth/users", headers=headers)
         assert users.status_code == 200

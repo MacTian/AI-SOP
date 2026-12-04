@@ -7,6 +7,12 @@ const routes = [
     component: () => import('../views/Login.vue'),
   },
   {
+    path: '/change-password',
+    name: 'ChangePassword',
+    component: () => import('../views/ChangePassword.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/',
     name: 'Dashboard',
     component: () => import('../views/Dashboard.vue'),
@@ -60,11 +66,28 @@ function isTokenExpired(token) {
 
 router.beforeEach((to, from, next) => {
   const token = localStorage.getItem('token')
+  const pendingPasswordChange =
+    localStorage.getItem('password_change_required') === 'true'
   if (to.meta.requiresAuth && (!token || isTokenExpired(token))) {
     localStorage.removeItem('token')
+    localStorage.removeItem('password_change_required')
     next('/login')
-  } else if (to.path === '/login' && token && !isTokenExpired(token)) {
+  } else if (
+    token
+    && !isTokenExpired(token)
+    && pendingPasswordChange
+    && to.path !== '/change-password'
+  ) {
+    next('/change-password')
+  } else if (
+    to.path === '/change-password'
+    && token
+    && !isTokenExpired(token)
+    && !pendingPasswordChange
+  ) {
     next('/')
+  } else if (to.path === '/login' && token && !isTokenExpired(token)) {
+    next(pendingPasswordChange ? '/change-password' : '/')
   } else {
     next()
   }

@@ -476,7 +476,8 @@ steps:
 | `SOP_TIMEOUT_CHECK_INTERVAL` | 2 | 超时监督扫描间隔（秒） |
 | `SOP_SECRET_KEY` | 未设置时自动生成 | JWT 签名密钥（生产环境请设置稳定的随机值） |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token 有效期（分钟） |
-| `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | 默认管理员密码 |
+| `SOP_INITIAL_ADMIN_PASSWORD` | "" | 首次生产启动必须配置，首次登录后强制改密 |
+| `SOP_DEMO_MODE` | false | 显式演示模式，仅该模式允许文档中的演示凭据 |
 | `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | SQLAlchemy 连接串；PostgreSQL 使用 `postgresql+psycopg://user:pass@host/db` |
 | `SOP_BINDINGS_PATH` | sop_bindings.yaml | 摄像头/SOP 绑定文件 |
 | `SOP_WEBHOOK_URL` | "" | 可选的事件 Webhook 地址 |
@@ -679,13 +680,16 @@ integration_acks、audit_events 以及 SQLite 追加式触发器。应用启动�
 
 ## 默认账户
 
-首次启动自动创建管理员账户：
+首次启动仅在配置 `SOP_INITIAL_ADMIN_PASSWORD` 后创建管理员账户。未配置时
+生产模式拒绝启动，首次登录必须先改密，改密前不能访问其他业务 API。
 
 | 用户名 | 密码 | 角色 |
 |--------|------|------|
-| admin | admin123 | admin |
+| admin | 配置的 `SOP_INITIAL_ADMIN_PASSWORD` | admin |
 
-生产环境暴露服务前，请覆盖 `SOP_DEFAULT_ADMIN_PASSWORD`，并将 `SOP_SECRET_KEY` 设置为稳定的随机值。Docker Compose 有意不设置 `SOP_SECRET_KEY`，未提供时后端会为当前进程生成临时密钥。
+仅本地演示可显式设置 `SOP_DEMO_MODE=true`，此时允许
+`admin/admin123`，且首次登录仍强制改密。生产环境禁止开启演示模式，并应
+将 `SOP_SECRET_KEY` 设置为稳定的随机值。
 
 ## 运行流程
 

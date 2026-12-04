@@ -486,7 +486,8 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_TIMEOUT_CHECK_INTERVAL` | 2 | Seconds between timeout supervisor sweeps |
 | `SOP_SECRET_KEY` | Auto-generated if unset | JWT signing key (set a stable random value in production) |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token expiration (minutes) |
-| `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | Default admin password |
+| `SOP_INITIAL_ADMIN_PASSWORD` | "" | Required on first production startup; user must change it after login |
+| `SOP_DEMO_MODE` | false | Explicit demo mode; only this mode permits the documented demo credentials |
 | `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | SQLAlchemy URL; PostgreSQL uses `postgresql+psycopg://user:pass@host/db` |
 | `SOP_BINDINGS_PATH` | sop_bindings.yaml | Persistent camera/SOP binding file |
 | `SOP_WEBHOOK_URL` | "" | Optional signed event webhook URL |
@@ -709,13 +710,19 @@ rejected across workers. For an existing SQLite pilot, follow the
 
 ## Default Account
 
-Admin account auto-created on first launch:
+Admin account is created on first launch only when
+`SOP_INITIAL_ADMIN_PASSWORD` is configured. Production startup fails if the
+password is missing. The account must change its password before other APIs
+are available.
 
 | Username | Password | Role |
 |----------|----------|------|
-| admin | admin123 | admin |
+| admin | configured `SOP_INITIAL_ADMIN_PASSWORD` | admin |
 
-**Production note:** Before exposing the service, override `SOP_DEFAULT_ADMIN_PASSWORD` and set `SOP_SECRET_KEY` to a stable random value. Docker Compose intentionally leaves `SOP_SECRET_KEY` unset, so the backend generates a per-process key unless you provide one.
+**Demo only:** `SOP_DEMO_MODE=true` permits `admin/admin123` for local
+demonstrations, and the first login still forces a password change. Never
+enable demo mode in production. Set `SOP_SECRET_KEY` to a stable random value
+for persistent or multi-worker deployments.
 
 ## Data Flow
 

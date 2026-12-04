@@ -20,6 +20,8 @@ if _test_postgres.startswith("postgresql"):
     os.environ["SOP_DATABASE_URL"] = _test_postgres
 else:
     os.environ["SOP_DATABASE_URL"] = f"sqlite:///{_TEST_DB.name}"
+os.environ["SOP_INITIAL_ADMIN_PASSWORD"] = "Test-Admin-Initial-42"
+os.environ["SOP_DEMO_MODE"] = "false"
 
 # Keep SOP YAML, bindings, and dead-letter files inside a temp directory so a
 # failing test cannot leak artifacts into the repository.
@@ -58,10 +60,10 @@ def client():
 
 @pytest.fixture
 def auth_headers(client):
-    """Get auth headers with a valid JWT token for the default admin."""
-    resp = client.post("/api/auth/login", data={"username": "admin", "password": "admin123"})
-    assert resp.status_code == 200
-    token = resp.json()["access_token"]
+    """Get admin headers after completing the forced bootstrap change."""
+    from tests.helpers import login_admin
+
+    token = login_admin(client)
     return {"Authorization": f"Bearer {token}"}
 
 

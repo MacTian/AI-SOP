@@ -80,7 +80,11 @@ async def websocket_endpoint(ws: WebSocket):
         db = SessionLocal()
         try:
             user = db.query(User).filter(User.username == username).first()
-            if user is None or not getattr(user, "is_active", True):
+            if (
+                user is None
+                or not getattr(user, "is_active", True)
+                or getattr(user, "must_change_password", False)
+            ):
                 await ws.close(code=4001, reason="Invalid token")
                 return
         finally:

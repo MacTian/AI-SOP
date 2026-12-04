@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Require `SOP_INITIAL_ADMIN_PASSWORD` for first production startup, restrict
+  `admin/admin123` to explicit demo mode, and force a password change before
+  any other authenticated API is available.
 - Serialize audit-chain appends, add a unique `prev_hash` index, and retry
   savepoint conflicts so concurrent requests cannot fork the hash chain.
 - Reject viewer JWTs on the integration ACK endpoint; only admin/operator
