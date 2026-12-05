@@ -40,7 +40,7 @@ class SopCreateRequest(BaseModel):
     version: str = "1.0"
     description: str = ""
     max_total_duration: int = 3600
-    steps: list[dict]
+    steps: list[SopStep]
 
 
 @router.get("/list")
@@ -74,27 +74,12 @@ async def create_sop(
         before = manager.load(req.sop_id).model_dump()
     except (FileNotFoundError, ValueError):
         before = None
-    steps = []
-    for i, s in enumerate(req.steps):
-        rule_data = s.get("rule", {})
-        step = SopStep(
-            step_id=s["step_id"],
-            name=s["name"],
-            description=s.get("description", ""),
-            order=s.get("order", i),
-            estimated_duration=s.get("estimated_duration", 0),
-            timeout=s.get("timeout", 300),
-            is_optional=s.get("is_optional", False),
-            rule=StepRule.model_validate(rule_data),
-        )
-        steps.append(step)
-
     sop = SopDefinition(
         sop_id=req.sop_id,
         name=req.name,
         version=req.version,
         description=req.description,
-        steps=steps,
+        steps=req.steps,
         max_total_duration=req.max_total_duration,
     )
     record_audit(

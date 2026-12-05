@@ -226,6 +226,57 @@ def test_sop_roundtrip_preserves_full_step_rule(client, auth_headers):
         )
 
 
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"min_confidence": 2.5},
+        {"required_count": 0},
+        {"confirm_frames": -5},
+    ],
+)
+def test_sop_api_rejects_invalid_rule_values(
+    client,
+    auth_headers,
+    rule,
+):
+    response = client.post(
+        "/api/sop/",
+        headers=auth_headers,
+        json={
+            "sop_id": "invalid_rule_bounds",
+            "name": "Invalid Rule Bounds",
+            "steps": [{
+                "step_id": "step_1",
+                "name": "Step",
+                "order": 0,
+                "timeout": 10,
+                "rule": rule,
+            }],
+        },
+    )
+
+    assert response.status_code in (400, 422)
+
+
+def test_sop_api_rejects_negative_timeout(client, auth_headers):
+    response = client.post(
+        "/api/sop/",
+        headers=auth_headers,
+        json={
+            "sop_id": "invalid_timeout",
+            "name": "Invalid Timeout",
+            "steps": [{
+                "step_id": "step_1",
+                "name": "Step",
+                "order": 0,
+                "timeout": -1,
+            }],
+        },
+    )
+
+    assert response.status_code in (400, 422)
+
+
 def test_sop_delete_not_found(client, auth_headers):
     resp = client.delete("/api/sop/nonexistent", headers=auth_headers)
     assert resp.status_code == 404

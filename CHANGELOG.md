@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Enforce SOP rule and timing business bounds, and validate API-created steps
+  directly through the full Pydantic schema instead of saving invalid values.
 - Persist PLC write failures as unresolved Bridge notifications, retry them
   through the normal tick/state-store path, and suppress duplicate failed
   records after restart.

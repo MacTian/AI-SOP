@@ -8,9 +8,13 @@ class StepRule(BaseModel):
     expected_objects: list[str] = Field(default_factory=list)
     expected_gestures: list[str] = Field(default_factory=list)  # grab, point, pick_up, put_down, open
     expected_actions: list[str] = Field(default_factory=list)
-    min_confidence: float = 0.5
-    required_count: int = 1
-    confirm_frames: int = 3  # consecutive matching frames needed to confirm step completion
+    min_confidence: float = Field(default=0.5, ge=0, le=1)
+    required_count: int = Field(default=1, ge=1, le=100)
+    confirm_frames: int = Field(
+        default=3,
+        ge=1,
+        le=10000,
+    )  # consecutive matching frames needed to confirm step completion
 
 
 class SopStep(BaseModel):
@@ -19,8 +23,8 @@ class SopStep(BaseModel):
     name: str
     description: str = ""
     order: int
-    estimated_duration: int = 0  # seconds
-    timeout: int = 300  # seconds, max time allowed for this step
+    estimated_duration: int = Field(default=0, ge=0)  # seconds
+    timeout: int = Field(default=300, ge=0)
     rule: StepRule = Field(default_factory=StepRule)
     is_optional: bool = False
 
@@ -32,4 +36,4 @@ class SopDefinition(BaseModel):
     version: str = "1.0"
     description: str = ""
     steps: list[SopStep]
-    max_total_duration: int = 3600  # seconds
+    max_total_duration: int = Field(default=3600, ge=0)
