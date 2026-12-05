@@ -42,6 +42,12 @@ RUN pip install --no-cache-dir --index-url "$PIP_INDEX_URL" \
             ultralytics mediapipe; \
     fi
 
+# MediaPipe needs EGL/GLES runtime libraries even in headless containers.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libegl1 \
+    libgles2 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Copy backend code and migration tooling
 COPY backend/ backend/
 COPY sop_definitions/ sop_definitions/

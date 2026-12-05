@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Install the MediaPipe EGL/GLES runtime libraries and stop logging hand
+  gesture recognition as enabled when model initialization actually fails.
 - Update reachable frontend advisory paths by upgrading Axios, Vue, and
   PostCSS without force-upgrading the unreachable ECharts major.
 - Require PostgreSQL startup to match the single Alembic head instead of
