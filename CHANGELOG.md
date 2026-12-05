@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Persist PLC write failures as unresolved Bridge notifications, retry them
+  through the normal tick/state-store path, and suppress duplicate failed
+  records after restart.
 - Pin every downloadable training preset to the official Ultralytics release
   URL and SHA-256, validating cache hits, downloads, and the final loader path.
 - Validate YOLO training start parameters with a Pydantic schema, derive the

@@ -169,15 +169,18 @@ class BridgeProcessor:
 
         if not written:
             self._failed += 1
-            try:
-                self.notifier.post_ack(
-                    event_id,
-                    rule.target.kind,
-                    "failed",
-                    {"error": self._last_error, "value": value},
-                )
-            except Exception as exc:
-                self._last_error = str(exc)
+            now = self._clock()
+            self._pending[event_id] = PendingWrite(
+                event_id=event_id,
+                target=rule.target,
+                value=value,
+                sink=rule.target.kind,
+                deadline=now,
+                resolved="failed",
+                next_notify_at=now,
+            )
+            if self._state_store is not None:
+                self._state_store.save_pending(self._pending[event_id])
             return False
 
         self._pending[event_id] = PendingWrite(

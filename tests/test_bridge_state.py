@@ -155,3 +155,87 @@ mappings:
     assert config.mqtt_client_id == "ai-sop-bridge"
     assert config.mqtt_clean_session is False
     assert config.state_path.endswith("bridge-state.db")
+
+
+def test_write_failure_notification_retries_after_restart(tmp_path):
+    now = [100.0]
+    plc = FakePlc()
+    failing_notifier = RecordingNotifier(failures=1)
+    state_path = tmp_path / "bridge-state.db"
+    event = {
+        "event_id": "write-failed-1",
+        "sop_id": "sop",
+        "step_id": "step",
+        "status": "completed",
+    }
+
+    # Force all PLC write attempts to fail.
+    class FailingPlc(FakePlc):
+        def write(self, tag, value):
+            raise RuntimeError("PLC unavailable")
+
+    failed_plc = FailingPlc()
+    processor = _processor(
+        state_path,
+        failed_plc,
+        failing_notifier,
+        lambda: now[0],
+    )
+    assert processor.handle_event(event) is False
+    assert processor.pending_count == 1
+    assert failed_plc.writes == []
+    assert failing_notifier.acks == []
+
+    # The notification is retried after restart without writing the PLC.
+    succeeding_notifier = RecordingNotifier()
+    restarted = _processor(
+        state_path,
+        plc,
+        succeeding_notifier,
+        lambda: now[0] + 2,
+    )
+    results = restarted.tick()
+
+    assert results == [{
+        "event_id": "write-failed-1",
+        "status": "failed",
+        "sink": "opcua",
+    }]
+    assert succeeding_notifier.acks == [
+        ("write-failed-1", "opcua", "failed")
+    ]
+    assert plc.writes == []
+
+    # A later duplicate cannot create another pending failed outcome.
+    assert restarted.handle_event(event) is False
+    assert restarted.tick() == []
+    assert succeeding_notifier.acks == [
+        ("write-failed-1", "opcua", "failed")
+    ]
+
+
+def test_duplicate_write_failure_does_not_duplicate_pending(tmp_path):
+    now = [100.0]
+    plc = FakePlc()
+    notifier = RecordingNotifier(failures=10)
+    state_path = tmp_path / "bridge-state.db"
+    event = {
+        "event_id": "write-failed-2",
+        "sop_id": "sop",
+        "step_id": "step",
+        "status": "completed",
+    }
+
+    class FailingPlc(FakePlc):
+        def write(self, tag, value):
+            raise RuntimeError("PLC unavailable")
+
+    processor = _processor(
+        state_path,
+        FailingPlc(),
+        notifier,
+        lambda: now[0],
+    )
+    assert processor.handle_event(event) is False
+    assert processor.handle_event(event) is False
+    assert processor.pending_count == 1

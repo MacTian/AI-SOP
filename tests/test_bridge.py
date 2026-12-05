@@ -144,8 +144,13 @@ def test_write_failure_reports_failed_and_leaves_no_pending_state():
     )
 
     assert processor.handle_event(_payload()) is False
+    assert processor.pending_count == 1
+    assert processor.tick() == [{
+        "event_id": "event-1",
+        "status": "failed",
+        "sink": "opcua",
+    }]
     assert processor.pending_count == 0
-    assert processor.tick() == []
     assert notifier.acks[0][:3] == ("event-1", "opcua", "failed")
 
 
