@@ -98,7 +98,8 @@ def test_postgres_concurrent_ack_is_idempotent():
         db.close()
 
 
-def test_postgres_0005_backfills_legacy_admin():
+def test_postgres_0005_to_0006_locks_legacy_default_admin():
+    import bcrypt
     from sqlalchemy import text
 
     from backend.models.database import SessionLocal
@@ -110,7 +111,7 @@ def test_postgres_0005_backfills_legacy_admin():
             "-m",
             "alembic",
             "downgrade",
-            "0004_outbox_events",
+            "0005_force_admin_password_reset",
         ],
         cwd=ROOT,
         capture_output=True,
@@ -121,10 +122,15 @@ def test_postgres_0005_backfills_legacy_admin():
 
     db = SessionLocal()
     try:
+        legacy_hash = bcrypt.hashpw(
+            b"admin123",
+            bcrypt.gensalt(),
+        ).decode("utf-8")
         db.execute(text(
-            "UPDATE users SET must_change_password = false "
-            "WHERE username = 'admin'"
-        ))
+            "UPDATE users SET hashed_password = :hash, "
+            "is_active = true, must_change_password = false, "
+            "token_version = 0 WHERE username = 'admin'"
+        ), {"hash": legacy_hash})
         db.commit()
     finally:
         db.close()
@@ -141,13 +147,22 @@ def test_postgres_0005_backfills_legacy_admin():
     db = SessionLocal()
     try:
         admin = db.query(User).filter_by(username="admin").one()
+        assert admin.is_active is False
         assert admin.must_change_password is True
-        assert admin.token_version >= 0
+        assert admin.legacy_default_password_detected is True
+        assert admin.token_version == 1
         version = db.execute(
             text("SELECT version_num FROM alembic_version")
         ).scalar_one()
-        assert version == "0005_force_admin_password_reset"
+        assert version == "0006_legacy_admin_default_lockdown"
+        admin.hashed_password = bcrypt.hashpw(
+            b"Postgres-Smoke-Safe-Password-42",
+            bcrypt.gensalt(),
+        ).decode("utf-8")
+        admin.is_active = True
         admin.must_change_password = False
+        admin.legacy_default_password_detected = False
+        admin.token_version = 0
         db.commit()
     finally:
         db.close()

@@ -54,11 +54,15 @@ def init_db():
     )
     if engine.dialect.name != "sqlite":
         _verify_alembic_revision(engine)
+        _recover_legacy_admin()
         _seed_admin()
+        _ensure_active_admin()
         return
     Base.metadata.create_all(bind=engine)
     _run_migrations()
+    _recover_legacy_admin()
     _seed_admin()
+    _ensure_active_admin()
 
 
 def _verify_alembic_revision(connectable=None) -> None:
@@ -145,6 +149,17 @@ def _run_migrations():
                 ))
                 conn.commit()
                 logger.info("Migration: added token_version column to users")
+            if "legacy_default_password_detected" not in columns:
+                conn.execute(text(
+                    "ALTER TABLE users "
+                    "ADD COLUMN legacy_default_password_detected "
+                    "BOOLEAN NOT NULL DEFAULT 0"
+                ))
+                conn.commit()
+                logger.info(
+                    "Migration: added legacy_default_password_detected "
+                    "column to users"
+                )
         except Exception as e:
             logger.debug(f"User migration check skipped: {e}")
 
@@ -172,6 +187,47 @@ def _run_migrations():
             conn.commit()
             logger.info(
                 "Security migration: forced legacy admin password reset"
+            )
+
+        applied_0006 = conn.execute(
+            text(
+                "SELECT 1 FROM app_migrations "
+                "WHERE name = '0006_legacy_admin_default_lockdown'"
+            )
+        ).first()
+        if applied_0006 is None:
+            import bcrypt
+            admin_rows = conn.execute(text(
+                "SELECT id, hashed_password FROM users "
+                "WHERE username = 'admin'"
+            )).fetchall()
+            for admin_row in admin_rows:
+                try:
+                    matches = bcrypt.checkpw(
+                        b"admin123",
+                        str(admin_row.hashed_password).encode("utf-8"),
+                    )
+                except (TypeError, ValueError):
+                    matches = False
+                if matches:
+                    conn.execute(
+                        text(
+                            "UPDATE users SET is_active = 0, "
+                            "must_change_password = 1, "
+                            "token_version = token_version + 1, "
+                            "legacy_default_password_detected = 1 "
+                            "WHERE id = :user_id"
+                        ),
+                        {"user_id": admin_row.id},
+                    )
+            conn.execute(text(
+                "INSERT INTO app_migrations (name, applied_at) "
+                "VALUES ('0006_legacy_admin_default_lockdown', "
+                "CURRENT_TIMESTAMP)"
+            ))
+            conn.commit()
+            logger.info(
+                "Security migration: locked down legacy default admin"
             )
 
         try:
@@ -237,5 +293,110 @@ def _seed_admin():
         db.rollback()
         logger.error("Admin bootstrap failed: %s", e)
         raise
+    finally:
+        db.close()
+
+
+def _recover_legacy_admin():
+    """Recover an explicitly flagged legacy admin, or fail closed."""
+    import logging
+    import bcrypt
+
+    logger = logging.getLogger(__name__)
+    from backend.models.user import User
+
+    db = SessionLocal()
+    try:
+        flagged = (
+            db.query(User)
+            .filter(User.legacy_default_password_detected.is_(True))
+            .all()
+        )
+        if not flagged:
+            return
+
+        if settings.demo_mode:
+            for user in flagged:
+                user.is_active = True
+                user.must_change_password = True
+                user.token_version = int(user.token_version or 0) + 1
+                user.legacy_default_password_detected = False
+            db.commit()
+            logger.warning(
+                "Demo mode re-enabled a legacy default admin; "
+                "production must set SOP_ADMIN_RECOVERY_PASSWORD"
+            )
+            return
+
+        recovery_password = settings.admin_recovery_password.strip()
+        if not recovery_password:
+            active_admins = (
+                db.query(User)
+                .filter(
+                    User.role == "admin",
+                    User.is_active.is_(True),
+                )
+                .count()
+            )
+            message = (
+                "Legacy admin uses the default password and has been "
+                "disabled. Set SOP_ADMIN_RECOVERY_PASSWORD to recover it."
+            )
+            if active_admins == 0:
+                raise RuntimeError(message)
+            logger.error(message)
+            return
+
+        if (
+            len(recovery_password) < settings.password_min_length
+            or recovery_password == "admin123"
+        ):
+            raise RuntimeError(
+                "SOP_ADMIN_RECOVERY_PASSWORD must be at least "
+                f"{settings.password_min_length} characters and must not "
+                "be admin123"
+            )
+
+        recovery_hash = bcrypt.hashpw(
+            recovery_password.encode("utf-8"),
+            bcrypt.gensalt(),
+        ).decode("utf-8")
+        for user in flagged:
+            user.hashed_password = recovery_hash
+            user.is_active = True
+            user.must_change_password = True
+            user.token_version = int(user.token_version or 0) + 1
+            user.legacy_default_password_detected = False
+        db.commit()
+        logger.warning(
+            "Recovered legacy admin with configured recovery password; "
+            "first login still requires password change"
+        )
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def _ensure_active_admin():
+    """Refuse to run without at least one enabled administrator."""
+    from backend.models.user import User
+
+    db = SessionLocal()
+    try:
+        active_admins = (
+            db.query(User)
+            .filter(
+                User.role == "admin",
+                User.is_active.is_(True),
+            )
+            .count()
+        )
+        if active_admins == 0:
+            raise RuntimeError(
+                "No active administrator is available. Configure "
+                "SOP_ADMIN_RECOVERY_PASSWORD for legacy admin recovery."
+            )
     finally:
         db.close()

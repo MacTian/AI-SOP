@@ -55,6 +55,7 @@ def test_alembic_upgrade_head_creates_schema(tmp_path):
             "role",
             "is_active",
             "token_version",
+            "legacy_default_password_detected",
             "created_at",
         } <= user_columns
 
