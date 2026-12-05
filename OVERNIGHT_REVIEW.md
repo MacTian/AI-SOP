@@ -4,10 +4,10 @@
 
 - 当前分支：`fix/opus-admin-hash-recovery`
 - 基线：`fix/opus-security-p0-followup` / `617827f`
-- 本轮代码 HEAD：`cfe6d97`
+- 本轮最终代码 HEAD：`478546c`
 - 台账提交：本轮最终提交，完整 SHA 以 `git rev-parse HEAD` 为准
-- 状态统计：FIXED 26，BLOCKED 4，DEFERRED 0，REJECTED 0
-- 最近完整测试：`409 passed, 4 skipped`
+- 状态统计：FIXED 27，BLOCKED 3，DEFERRED 0，REJECTED 0
+- 最近完整测试：`411 passed, 4 skipped`
 - PostgreSQL 16 smoke：`4 passed`
 - 未合并 main，未推送，未部署生产。
 
@@ -105,9 +105,78 @@ round-trip、strict mock、摄像头关闭、WebSocket 背压、media ticket、�
 - PostgreSQL 0006→0007 损坏哈希迁移和恢复 smoke 通过；迁移后账号禁用、
   token version 为 1，恢复后活动、强制改密、token version 为 2。
 
+## Docker 交付验证
+
+### 构建与镜像配置
+
+- Tag：`ai-sop-review:final-verify`
+- 镜像 ID：
+  `sha256:de9cdb26d91f907db94b840bb5d3f9e4bf2b81706622f82c55e72441314772c6`
+- 构建命令：`docker build -t ai-sop-review:final-verify .`
+- `docker compose config --quiet`：通过。
+- 首次镜像检查发现缺少 `HEALTHCHECK`，且内层 `__pycache__` 中的 pyc
+  残留 `/home/mac` 本地路径。
+- `478546c` 为镜像增加 `/health` 健康检查，并加强 `.dockerignore` 对
+  `**/__pycache__` 和 `**/*.pyc` 的排除；随后重新构建并重跑全部 smoke。
+- 镜像内 `/app/static/index.html` 存在，共 12 个 static 文件。
+- 镜像内 `libEGL.so.1`、`libGLESv2.so.2` 存在，MediaPipe 版本为 `1.3.0`。
+- CMD 为 Uvicorn 监听 `0.0.0.0:8000`，端口 `8000/tcp` 和 HEALTHCHECK
+  元数据均存在。
+- 镜像内未发现测试目录、数据库、`.env`、pyc、本地路径或凭据环境变量。
+
+### API-only smoke
+
+容器使用临时环境变量和 `/tmp` tmpfs 启动，未连接摄像头、MQTT 或 PLC。
+Docker 状态最终为 `running/healthy`。
+
+`GET /health` 关键结果：
+
+- HTTP `200`，`status=ok`
+- `inference_health.strict=true`
+- `inference_health.mock=false`
+- `inference_health.allow_mock=false`
+- `inference_health.backend=torch`
+- `inference_health.provider=CPUExecutionProvider`
+- `inference_health.status=ok`
+- `inference_health.mode=disabled`
+- `outbox.running=true`
+- `outbox.pending=0`
+- `outbox.dead=0`
+- `outbox.store_failures=0`
+
+认证与权限状态码：
+
+- 临时初始密码登录：`200`，`must_change_password=true`
+- 首次登录 token 访问业务 API：`403`
+- 强制改密：`200`
+- 新密码重新登录：`200`，`must_change_password=false`
+- 新 token 访问 `/api/sop/list`：`200`
+- 首次登录旧 token 再次访问业务 API：`401`
+
+容器日志共 35 行：
+
+- `Traceback=0`
+- `unhandled exception=0`
+- MediaPipe EGL/GLES 加载失败：`0`
+- missing module：`0`
+- outbox 未启动或失败：`0`
+- 数据库迁移失败：`0`
+- JWT 明文：`0`
+- 恢复密码明文：`0`
+- HandLandmarker 实际从
+  `/app/backend/inference/models/hand_landmarker.task` 加载成功，手势识别
+  正常启用。
+
+临时容器及镜像清理结果：
+
+- `ai-sop-final-smoke`：已停止并移除。
+- 修复前中间镜像 `sha256:54599959b6a4...`：已移除。
+- 最终验证镜像 `ai-sop-review:final-verify`：验证后已移除。
+- 未执行全局 Docker prune，未删除其他用户镜像或卷。
+
 ## 最终验证记录
 
-- `python3 -m pytest tests/ -q`：`409 passed, 4 skipped`。
+- `python3 -m pytest tests/ -q`：`411 passed, 4 skipped`。
 - SQLite Alembic：从 `0001_initial` 升级到
   `0007_admin_hash_integrity` 成功，用户表包含 `token_version`、
   `legacy_default_password_detected` 和 `admin_recovery_required`。
@@ -126,8 +195,6 @@ round-trip、strict mock、摄像头关闭、WebSocket 背压、media ticket、�
 - BLOCKED：未连接真实 MQTT broker、OPC UA/Modbus PLC、MES 或现场 ACK
   时序。
 - BLOCKED：未在真实 GPU、RKNN、TensorRT 硬件上验证推理后端。
-- BLOCKED：本轮未重新构建生产 Docker 镜像，也未执行现场 API-only smoke；
-  只验证了本地 Python、SQLite、PostgreSQL 16 和前端构建。
 - ECharts 仍有 1 个 moderate advisory，当前图表输入未发现可达利用路径，
   需要后续独立主版本升级验证。
 - `SOP_ADMIN_RECOVERY_PASSWORD` 的运维分发、密钥轮换和现场保管流程需纳入
