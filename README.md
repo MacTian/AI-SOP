@@ -749,7 +749,10 @@ for persistent or multi-worker deployments.
 
 If an upgrade detects a legacy `admin` hash that still accepts `admin123`, the
 account is disabled. Configure `SOP_ADMIN_RECOVERY_PASSWORD` to recover it;
-the recovery password must be changed again on first login.
+the recovery password must be changed again on first login. Administrators
+whose stored bcrypt hash cannot be parsed are also disabled and require the
+same recovery password; startup fails if no usable active administrator
+remains.
 
 ## Data Flow
 

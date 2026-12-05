@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- Detect unparseable administrator bcrypt hashes in `0007` migrations and
+  startup checks, disable the affected account, and require explicit recovery
+  through `SOP_ADMIN_RECOVERY_PASSWORD` before the application can boot
+  without a usable administrator.
 - Disable legacy `admin` accounts whose hash still matches `admin123` in new
   `0006` migrations and PostgreSQL startup, requiring an explicit
   `SOP_ADMIN_RECOVERY_PASSWORD` recovery path.

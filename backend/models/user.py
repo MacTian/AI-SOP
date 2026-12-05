@@ -21,6 +21,11 @@ class User(Base):
         default=False,
         nullable=False,
     )
+    admin_recovery_required = Column(
+        Boolean,
+        default=False,
+        nullable=False,
+    )
     created_at = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

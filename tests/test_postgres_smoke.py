@@ -150,18 +150,110 @@ def test_postgres_0005_to_0006_locks_legacy_default_admin():
         assert admin.is_active is False
         assert admin.must_change_password is True
         assert admin.legacy_default_password_detected is True
+        assert admin.admin_recovery_required is False
         assert admin.token_version == 1
         version = db.execute(
             text("SELECT version_num FROM alembic_version")
         ).scalar_one()
-        assert version == "0006_legacy_admin_lockdown"
+        assert version == "0007_admin_hash_integrity"
         admin.hashed_password = bcrypt.hashpw(
-            b"Postgres-Smoke-Safe-Password-42",
+            b"Test-Admin-Initial-42",
             bcrypt.gensalt(),
         ).decode("utf-8")
         admin.is_active = True
-        admin.must_change_password = False
+        admin.must_change_password = True
         admin.legacy_default_password_detected = False
+        admin.admin_recovery_required = False
+        admin.token_version = 0
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_postgres_0006_to_0007_flags_broken_admin_hash():
+    import bcrypt
+    from sqlalchemy import text
+
+    from backend.config import settings
+    from backend.models.database import SessionLocal, _recover_legacy_admin
+    from backend.models.user import User
+
+    downgrade = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "alembic",
+            "downgrade",
+            "0006_legacy_admin_lockdown",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert downgrade.returncode == 0, downgrade.stderr
+
+    db = SessionLocal()
+    try:
+        db.execute(text(
+            "UPDATE users SET hashed_password = 'broken', "
+            "is_active = true, must_change_password = false, "
+            "token_version = 0, legacy_default_password_detected = false "
+            "WHERE username = 'admin'"
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+    upgrade = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert upgrade.returncode == 0, upgrade.stderr
+
+    db = SessionLocal()
+    try:
+        admin = db.query(User).filter_by(username="admin").one()
+        assert admin.is_active is False
+        assert admin.must_change_password is True
+        assert admin.admin_recovery_required is True
+        assert admin.legacy_default_password_detected is False
+        assert admin.token_version == 1
+        version = db.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one()
+        assert version == "0007_admin_hash_integrity"
+    finally:
+        db.close()
+
+    settings.admin_recovery_password = "Postgres-Hash-Recovery-Password-42"
+    try:
+        _recover_legacy_admin()
+    finally:
+        settings.admin_recovery_password = ""
+
+    db = SessionLocal()
+    try:
+        admin = db.query(User).filter_by(username="admin").one()
+        assert admin.is_active is True
+        assert admin.must_change_password is True
+        assert admin.admin_recovery_required is False
+        assert admin.token_version == 2
+        assert bcrypt.checkpw(
+            b"Postgres-Hash-Recovery-Password-42",
+            admin.hashed_password.encode("utf-8"),
+        )
+        admin.hashed_password = bcrypt.hashpw(
+            b"Test-Admin-Initial-42",
+            bcrypt.gensalt(),
+        ).decode("utf-8")
+        admin.is_active = True
+        admin.must_change_password = True
+        admin.legacy_default_password_detected = False
+        admin.admin_recovery_required = False
         admin.token_version = 0
         db.commit()
     finally:

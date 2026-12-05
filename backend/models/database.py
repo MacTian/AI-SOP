@@ -32,6 +32,27 @@ engine = _create_engine()
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
+_BCRYPT_INTEGRITY_PROBE = b"admin-hash-integrity-probe"
+
+
+def _is_valid_bcrypt_hash(value) -> bool:
+    """Return whether a stored password hash can be parsed by bcrypt."""
+    import bcrypt
+
+    try:
+        if isinstance(value, str):
+            encoded = value.encode("utf-8")
+        elif isinstance(value, (bytes, bytearray)):
+            encoded = bytes(value)
+        else:
+            return False
+        if not encoded:
+            return False
+        bcrypt.checkpw(_BCRYPT_INTEGRITY_PROBE, encoded)
+        return True
+    except Exception:
+        return False
+
 
 def get_db():
     """FastAPI dependency that provides a DB session."""
@@ -160,6 +181,16 @@ def _run_migrations():
                     "Migration: added legacy_default_password_detected "
                     "column to users"
                 )
+            if "admin_recovery_required" not in columns:
+                conn.execute(text(
+                    "ALTER TABLE users "
+                    "ADD COLUMN admin_recovery_required "
+                    "BOOLEAN NOT NULL DEFAULT 0"
+                ))
+                conn.commit()
+                logger.info(
+                    "Migration: added admin_recovery_required column to users"
+                )
         except Exception as e:
             logger.debug(f"User migration check skipped: {e}")
 
@@ -230,6 +261,38 @@ def _run_migrations():
                 "Security migration: locked down legacy default admin"
             )
 
+        applied_0007 = conn.execute(
+            text(
+                "SELECT 1 FROM app_migrations "
+                "WHERE name = '0007_admin_hash_integrity'"
+            )
+        ).first()
+        if applied_0007 is None:
+            admin_rows = conn.execute(text(
+                "SELECT id, hashed_password FROM users "
+                "WHERE username = 'admin'"
+            )).fetchall()
+            for admin_row in admin_rows:
+                if not _is_valid_bcrypt_hash(admin_row.hashed_password):
+                    conn.execute(
+                        text(
+                            "UPDATE users SET is_active = 0, "
+                            "must_change_password = 1, "
+                            "token_version = token_version + 1, "
+                            "admin_recovery_required = 1 "
+                            "WHERE id = :user_id"
+                        ),
+                        {"user_id": admin_row.id},
+                    )
+            conn.execute(text(
+                "INSERT INTO app_migrations (name, applied_at) "
+                "VALUES ('0007_admin_hash_integrity', CURRENT_TIMESTAMP)"
+            ))
+            conn.commit()
+            logger.info(
+                "Security migration: checked administrator hash integrity"
+            )
+
         try:
             conn.execute(text(
                 "CREATE TRIGGER IF NOT EXISTS audit_events_no_update "
@@ -285,6 +348,7 @@ def _seed_admin():
                 hashed_password=hashed,
                 role="admin",
                 must_change_password=True,
+                admin_recovery_required=False,
             )
             db.add(admin)
             db.commit()
@@ -295,6 +359,24 @@ def _seed_admin():
         raise
     finally:
         db.close()
+
+
+def _has_valid_active_admin(db) -> bool:
+    """Return whether any active admin has a structurally valid hash."""
+    from backend.models.user import User
+
+    admins = (
+        db.query(User)
+        .filter(
+            User.role == "admin",
+            User.is_active.is_(True),
+        )
+        .all()
+    )
+    return any(
+        _is_valid_bcrypt_hash(user.hashed_password)
+        for user in admins
+    )
 
 
 def _recover_legacy_admin():
@@ -309,51 +391,59 @@ def _recover_legacy_admin():
     try:
         flagged = (
             db.query(User)
-            .filter(User.legacy_default_password_detected.is_(True))
+            .filter(
+                User.legacy_default_password_detected.is_(True)
+                | User.admin_recovery_required.is_(True)
+            )
             .all()
         )
         if not flagged:
             return
 
         if settings.demo_mode:
-            for user in flagged:
+            legacy_users = [
+                user
+                for user in flagged
+                if user.legacy_default_password_detected
+            ]
+            for user in legacy_users:
                 user.is_active = True
                 user.must_change_password = True
                 user.token_version = int(user.token_version or 0) + 1
                 user.legacy_default_password_detected = False
             db.commit()
-            logger.warning(
-                "Demo mode re-enabled a legacy default admin; "
-                "production must set SOP_ADMIN_RECOVERY_PASSWORD"
-            )
-            return
+            if legacy_users:
+                logger.warning(
+                    "Demo mode re-enabled a legacy default admin; "
+                    "production must set SOP_ADMIN_RECOVERY_PASSWORD"
+                )
+            flagged = [
+                user
+                for user in flagged
+                if user.admin_recovery_required
+            ]
+            if not flagged:
+                return
 
         recovery_password = settings.admin_recovery_password.strip()
         if not recovery_password:
-            active_admins = (
-                db.query(User)
-                .filter(
-                    User.role == "admin",
-                    User.is_active.is_(True),
-                )
-                .count()
-            )
             message = (
-                "Legacy admin uses the default password and has been "
-                "disabled. Set SOP_ADMIN_RECOVERY_PASSWORD to recover it."
+                "An administrator requires credential recovery and has "
+                "been disabled. Set SOP_ADMIN_RECOVERY_PASSWORD to recover it."
             )
-            if active_admins == 0:
+            if not _has_valid_active_admin(db):
                 raise RuntimeError(message)
             logger.error(message)
             return
 
+        minimum_length = max(12, int(settings.password_min_length))
         if (
-            len(recovery_password) < settings.password_min_length
+            len(recovery_password) < minimum_length
             or recovery_password == "admin123"
         ):
             raise RuntimeError(
                 "SOP_ADMIN_RECOVERY_PASSWORD must be at least "
-                f"{settings.password_min_length} characters and must not "
+                f"{minimum_length} characters and must not "
                 "be admin123"
             )
 
@@ -367,9 +457,10 @@ def _recover_legacy_admin():
             user.must_change_password = True
             user.token_version = int(user.token_version or 0) + 1
             user.legacy_default_password_detected = False
+            user.admin_recovery_required = False
         db.commit()
         logger.warning(
-            "Recovered legacy admin with configured recovery password; "
+            "Recovered administrator with configured recovery password; "
             "first login still requires password change"
         )
     except Exception:
@@ -380,23 +471,14 @@ def _recover_legacy_admin():
 
 
 def _ensure_active_admin():
-    """Refuse to run without at least one enabled administrator."""
-    from backend.models.user import User
-
+    """Refuse to run without an enabled admin with a usable password hash."""
     db = SessionLocal()
     try:
-        active_admins = (
-            db.query(User)
-            .filter(
-                User.role == "admin",
-                User.is_active.is_(True),
-            )
-            .count()
-        )
-        if active_admins == 0:
+        if not _has_valid_active_admin(db):
             raise RuntimeError(
-                "No active administrator is available. Configure "
-                "SOP_ADMIN_RECOVERY_PASSWORD for legacy admin recovery."
+                "No active administrator with a valid password hash is "
+                "available. Configure SOP_ADMIN_RECOVERY_PASSWORD for "
+                "administrator recovery."
             )
     finally:
         db.close()
