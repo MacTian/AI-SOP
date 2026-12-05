@@ -17,6 +17,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field, field_validator
 
 from backend.api.auth import enforce_access
 from backend.config import settings
@@ -108,6 +109,46 @@ def _stop_requested():
 
 
 _DATASET_NAME_RE = re.compile(r'^[a-zA-Z0-9_-]+$')
+
+
+class TrainingStartRequest(BaseModel):
+    """Validated training start parameters."""
+
+    model: str = "yolo26n.pt"
+    dataset_name: str | None = None
+    epochs: int = Field(default=50, ge=1, le=10000)
+    batch: int = Field(default=16, ge=1, le=1024)
+    imgsz: int = Field(default=640, ge=64, le=4096)
+    lr: float = Field(default=0.01, gt=0, le=1)
+    device: str = "cpu"
+
+    @field_validator("device")
+    @classmethod
+    def validate_device(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value == "cpu" or re.fullmatch(r"\d+", value):
+            return value
+        raise ValueError("device must be 'cpu' or a non-negative GPU index")
+
+
+def resolve_training_output_dir(
+    dataset_name: str,
+    *,
+    timestamp: int | None = None,
+) -> Path:
+    """Derive a safe output directory beneath the service model root."""
+    safe_name = re.sub(
+        r"[^a-zA-Z0-9_-]",
+        "_",
+        Path(dataset_name).name,
+    )[:64] or "dataset"
+    root = MODELS_DIR.resolve()
+    candidate = (
+        root / f"{safe_name}_{int(time.time()) if timestamp is None else timestamp}"
+    ).resolve()
+    if not candidate.is_relative_to(root):
+        raise ValueError("Training output path escapes the model directory")
+    return candidate
 
 
 def resolve_training_model(model_name: str) -> str:
@@ -558,8 +599,9 @@ def _run_training_with_snapshot(
 
 
 @router.post("/start")
-async def start_training(config: dict):
+async def start_training(config: TrainingStartRequest):
     """Start YOLO model training."""
+    config = config.model_dump()
     try:
         resolved_model = resolve_training_model(
             config.get("model", "yolo26n.pt")
@@ -582,6 +624,24 @@ async def start_training(config: dict):
         dataset_dir = _train_state.get("dataset_dir")
         if not dataset_dir or not Path(dataset_dir).exists():
             raise HTTPException(status_code=400, detail="No dataset uploaded")
+        server_dataset_name = Path(dataset_dir).resolve().name
+        if (
+            config.get("dataset_name") is not None
+            and config["dataset_name"] != server_dataset_name
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="dataset_name must match the uploaded dataset",
+            )
+        try:
+            output_dir = resolve_training_output_dir(
+                server_dataset_name,
+                timestamp=int(time.time()),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        config["dataset_name"] = server_dataset_name
+        config["output_dir"] = str(output_dir)
 
         # Reset state
         _train_state["status"] = "downloading"
@@ -805,7 +865,9 @@ def _run_training(config: dict, dataset_dir: str):
         # Remap label class IDs if they're not 0-indexed contiguous
         _remap_labels_if_needed(Path(dataset_dir), data_yaml)
 
-        output_dir = MODELS_DIR / f"{dataset_name}_{int(time.time())}"
+        output_dir = Path(config["output_dir"]).resolve()
+        if not output_dir.is_relative_to(MODELS_DIR.resolve()):
+            raise ValueError("Training output path escapes the model directory")
         output_dir.mkdir(parents=True, exist_ok=True)
 
         with _train_lock:

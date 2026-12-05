@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Validate YOLO training start parameters with a Pydantic schema, derive the
+  output directory only from the server-side dataset name, and reject path
+  escapes and unsafe ranges.
 - Persist a per-user `token_version`, include it in JWTs, and increment it on
   self-service or administrative password changes so previously issued tokens
   are revoked immediately.
