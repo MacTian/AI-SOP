@@ -35,8 +35,10 @@ def change_password(
 
 
 def login_admin(client: TestClient) -> str:
+    current_password = TEST_ADMIN_PASSWORD
     response = login(client, "admin", TEST_ADMIN_PASSWORD)
     if response.status_code == 401:
+        current_password = TEST_ADMIN_INITIAL_PASSWORD
         response = login(
             client,
             "admin",
@@ -49,7 +51,7 @@ def login_admin(client: TestClient) -> str:
         changed = change_password(
             client,
             token,
-            TEST_ADMIN_INITIAL_PASSWORD,
+            current_password,
             TEST_ADMIN_PASSWORD,
         )
         assert changed.status_code == 200, changed.text

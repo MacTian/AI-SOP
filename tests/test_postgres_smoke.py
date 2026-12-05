@@ -121,8 +121,10 @@ def test_postgres_0005_backfills_legacy_admin():
 
     db = SessionLocal()
     try:
-        admin = db.query(User).filter_by(username="admin").one()
-        admin.must_change_password = False
+        db.execute(text(
+            "UPDATE users SET must_change_password = false "
+            "WHERE username = 'admin'"
+        ))
         db.commit()
     finally:
         db.close()
@@ -138,15 +140,14 @@ def test_postgres_0005_backfills_legacy_admin():
 
     db = SessionLocal()
     try:
-        assert db.query(User).filter_by(
-            username="admin"
-        ).one().must_change_password is True
-        assert db.query(User).filter_by(
-            username="admin"
-        ).one().token_version >= 0
+        admin = db.query(User).filter_by(username="admin").one()
+        assert admin.must_change_password is True
+        assert admin.token_version >= 0
         version = db.execute(
             text("SELECT version_num FROM alembic_version")
         ).scalar_one()
         assert version == "0005_force_admin_password_reset"
+        admin.must_change_password = False
+        db.commit()
     finally:
         db.close()
