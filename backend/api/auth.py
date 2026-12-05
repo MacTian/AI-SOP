@@ -99,6 +99,9 @@ def _get_user_from_token(
     user = db.query(User).filter(User.username == username).first()
     if user is None or not getattr(user, "is_active", True):
         raise credentials_exception
+    token_version = payload.get("ver", 0)
+    if token_version != getattr(user, "token_version", 0):
+        raise credentials_exception
     if (
         getattr(user, "must_change_password", False)
         and not allow_pending_password_change
@@ -160,7 +163,11 @@ def login(
     must_change_password = bool(
         getattr(user, "must_change_password", False)
     )
-    token = create_access_token(data={"sub": user.username, "role": user.role})
+    token = create_access_token(data={
+        "sub": user.username,
+        "role": user.role,
+        "ver": int(getattr(user, "token_version", 0)),
+    })
     record_audit(
         db,
         actor=user.username,
@@ -227,6 +234,9 @@ def change_password(
 
     current_user.hashed_password = _hash_password(request.new_password)
     current_user.must_change_password = False
+    current_user.token_version = (
+        int(getattr(current_user, "token_version", 0)) + 1
+    )
     record_audit(
         db,
         actor=current_user.username,
@@ -457,6 +467,7 @@ def update_user(
     if request.password is not None:
         user.hashed_password = _hash_password(request.password)
         user.must_change_password = True
+        user.token_version = int(getattr(user, "token_version", 0)) + 1
 
     record_audit(
         db,

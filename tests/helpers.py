@@ -53,6 +53,9 @@ def login_admin(client: TestClient) -> str:
             TEST_ADMIN_PASSWORD,
         )
         assert changed.status_code == 200, changed.text
+        response = login(client, "admin", TEST_ADMIN_PASSWORD)
+        assert response.status_code == 200, response.text
+        token = response.json()["access_token"]
     return token
 
 
@@ -60,6 +63,7 @@ def finish_initial_password_change(
     client: TestClient,
     token: str,
     *,
+    username: str = "admin",
     initial_password: str = TEST_USER_INITIAL_PASSWORD,
     final_password: str = TEST_USER_PASSWORD,
 ) -> str:
@@ -70,4 +74,6 @@ def finish_initial_password_change(
         final_password,
     )
     assert response.status_code == 200, response.text
-    return token
+    response = login(client, username, final_password)
+    assert response.status_code == 200, response.text
+    return response.json()["access_token"]

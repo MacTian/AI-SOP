@@ -141,6 +141,9 @@ def test_postgres_0005_backfills_legacy_admin():
         assert db.query(User).filter_by(
             username="admin"
         ).one().must_change_password is True
+        assert db.query(User).filter_by(
+            username="admin"
+        ).one().token_version >= 0
         version = db.execute(
             text("SELECT version_num FROM alembic_version")
         ).scalar_one()

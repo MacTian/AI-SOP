@@ -7,6 +7,7 @@ Revises: 0004_outbox_events
 from typing import Sequence, Union
 
 from alembic import op
+import sqlalchemy as sa
 
 
 revision: str = "0005_force_admin_password_reset"
@@ -16,6 +17,15 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    op.add_column(
+        "users",
+        sa.Column(
+            "token_version",
+            sa.Integer(),
+            server_default="0",
+            nullable=False,
+        ),
+    )
     op.execute(
         "UPDATE users SET must_change_password = true "
         "WHERE username = 'admin'"
@@ -23,5 +33,4 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Password-reset state is intentionally not reversible.
-    pass
+    op.drop_column("users", "token_version")

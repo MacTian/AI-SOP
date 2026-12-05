@@ -138,6 +138,13 @@ def _run_migrations():
                 logger.info(
                     "Migration: added must_change_password column to users"
                 )
+            if "token_version" not in columns:
+                conn.execute(text(
+                    "ALTER TABLE users "
+                    "ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0"
+                ))
+                conn.commit()
+                logger.info("Migration: added token_version column to users")
         except Exception as e:
             logger.debug(f"User migration check skipped: {e}")
 

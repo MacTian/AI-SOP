@@ -58,6 +58,9 @@ def _user_headers(client, admin_headers, role):
             TEST_USER_PASSWORD,
         )
         assert changed.status_code == 200, changed.text
+        login = _login(client, username, TEST_USER_PASSWORD)
+        assert login.status_code == 200, login.text
+        token = login.json()["access_token"]
     return user, {"Authorization": f"Bearer {token}"}
 
 

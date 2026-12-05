@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Persist a per-user `token_version`, include it in JWTs, and increment it on
+  self-service or administrative password changes so previously issued tokens
+  are revoked immediately.
 - Force legacy `admin` accounts upgraded from older databases to change
   password once via the new `0005` security migration.
 - Install the MediaPipe EGL/GLES runtime libraries and stop logging hand

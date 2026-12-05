@@ -54,6 +54,7 @@ def test_alembic_upgrade_head_creates_schema(tmp_path):
             "hashed_password",
             "role",
             "is_active",
+            "token_version",
             "created_at",
         } <= user_columns
 
