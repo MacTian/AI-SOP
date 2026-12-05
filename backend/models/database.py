@@ -141,6 +141,32 @@ def _run_migrations():
         except Exception as e:
             logger.debug(f"User migration check skipped: {e}")
 
+        conn.execute(text(
+            "CREATE TABLE IF NOT EXISTS app_migrations ("
+            "name VARCHAR PRIMARY KEY, "
+            "applied_at DATETIME NOT NULL"
+            ")"
+        ))
+        applied = conn.execute(
+            text(
+                "SELECT 1 FROM app_migrations "
+                "WHERE name = '0005_force_admin_password_reset'"
+            )
+        ).first()
+        if applied is None:
+            conn.execute(text(
+                "UPDATE users SET must_change_password = 1 "
+                "WHERE username = 'admin'"
+            ))
+            conn.execute(text(
+                "INSERT INTO app_migrations (name, applied_at) "
+                "VALUES ('0005_force_admin_password_reset', CURRENT_TIMESTAMP)"
+            ))
+            conn.commit()
+            logger.info(
+                "Security migration: forced legacy admin password reset"
+            )
+
         try:
             conn.execute(text(
                 "CREATE TRIGGER IF NOT EXISTS audit_events_no_update "

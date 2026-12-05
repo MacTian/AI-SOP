@@ -1,6 +1,9 @@
 """Opt-in PostgreSQL smoke test (requires SOP_RUN_POSTGRES_TESTS=1)."""
 
 import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -8,6 +11,8 @@ pytestmark = pytest.mark.skipif(
     os.environ.get("SOP_RUN_POSTGRES_TESTS") != "1",
     reason="PostgreSQL smoke test is opt-in",
 )
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_postgres_app_boots_and_authenticates():
@@ -89,5 +94,56 @@ def test_postgres_concurrent_ack_is_idempotent():
         assert db.query(IntegrationAck).filter_by(
             event_id=event_id
         ).count() == 1
+    finally:
+        db.close()
+
+
+def test_postgres_0005_backfills_legacy_admin():
+    from sqlalchemy import text
+
+    from backend.models.database import SessionLocal
+    from backend.models.user import User
+
+    downgrade = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "alembic",
+            "downgrade",
+            "0004_outbox_events",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert downgrade.returncode == 0, downgrade.stderr
+
+    db = SessionLocal()
+    try:
+        admin = db.query(User).filter_by(username="admin").one()
+        admin.must_change_password = False
+        db.commit()
+    finally:
+        db.close()
+
+    upgrade = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert upgrade.returncode == 0, upgrade.stderr
+
+    db = SessionLocal()
+    try:
+        assert db.query(User).filter_by(
+            username="admin"
+        ).one().must_change_password is True
+        version = db.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one()
+        assert version == "0005_force_admin_password_reset"
     finally:
         db.close()

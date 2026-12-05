@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Force legacy `admin` accounts upgraded from older databases to change
+  password once via the new `0005` security migration.
 - Install the MediaPipe EGL/GLES runtime libraries and stop logging hand
   gesture recognition as enabled when model initialization actually fails.
 - Update reachable frontend advisory paths by upgrading Axios, Vue, and
