@@ -2,12 +2,13 @@
 
 ## 当前状态
 
-- 当前分支：`fix/opus-security-p0-followup`
-- 基线：`fix/opus-security-followup` / `78d12f5`
-- 当前 HEAD：`19be266`（本台账提交后 HEAD 会前移）
-- 状态统计：FIXED 25，BLOCKED 0，DEFERRED 0，REJECTED 0
-- 最近完整测试：`404 passed, 3 skipped`
-- PostgreSQL 16 smoke：`3 passed`
+- 当前分支：`fix/opus-admin-hash-recovery`
+- 基线：`fix/opus-security-p0-followup` / `617827f`
+- 本轮代码 HEAD：`cfe6d97`
+- 台账提交：本轮最终提交，完整 SHA 以 `git rev-parse HEAD` 为准
+- 状态统计：FIXED 26，BLOCKED 4，DEFERRED 0，REJECTED 0
+- 最近完整测试：`409 passed, 4 skipped`
+- PostgreSQL 16 smoke：`4 passed`
 - 未合并 main，未推送，未部署生产。
 
 ## 第一轮保留项
@@ -73,14 +74,47 @@ round-trip、strict mock、摄像头关闭、WebSocket 背压、media ticket、�
 - `SopCreateRequest` 和 `SopDefinition` 都限制为 `0 <= value <= 86400`。
 - `-1` 和 `86401` API 请求均返回 `422`，不再抛出 `ValidationError` 或 500。
 
+## 第四轮定向修复
+
+| Commit | 内容 | 状态 |
+| --- | --- | --- |
+| `cfe6d97` | 损坏管理员 bcrypt 哈希检测与恢复闭环 | FIXED |
+
+### 损坏 admin 哈希
+
+- 根因：`_ensure_active_admin()` 只统计活动账号，没有验证 bcrypt 哈希能否
+  解析；恢复逻辑也只处理 `legacy_default_password_detected`。
+- 新增 `0007_admin_hash_integrity` 和 `admin_recovery_required` 持久字段。
+- PostgreSQL 0007 与 SQLite 一次性 app migration 都会用固定 dummy password
+  调用 `bcrypt.checkpw`，仅把解析异常判为损坏。
+- 损坏哈希会禁用账号、要求首次改密、递增 `token_version` 并进入恢复状态。
+- `_recover_legacy_admin()` 同时处理旧默认密码标记和损坏哈希标记；无恢复密码
+  且无其他活动有效管理员时拒绝启动，错误包含
+  `SOP_ADMIN_RECOVERY_PASSWORD`。
+- 恢复密码至少 12 位且不得为 `admin123`；恢复后仍强制首次改密。
+- 正常安全哈希不会被禁用，重复启动不会重复递增 `token_version`。
+
+真实结果：
+
+- SQLite 旧库损坏哈希、无恢复密码：应用启动失败。
+- SQLite 旧库损坏哈希、配置恢复密码：恢复密码登录 `200`；改密前业务 API
+  `403`；改密后业务 API `200`；恢复前后旧 token 均为 `401`。
+- SQLite 旧库 `admin123` 登录：`401`。
+- SQLite 正常安全密码管理员：启动成功，登录 `200`，恢复标记保持 `false`。
+- 恢复密码过短或等于 `admin123`：启动失败。
+- PostgreSQL 0006→0007 损坏哈希迁移和恢复 smoke 通过；迁移后账号禁用、
+  token version 为 1，恢复后活动、强制改密、token version 为 2。
+
 ## 最终验证记录
 
-- `python3 -m pytest tests/ -q`：`404 passed, 3 skipped`。
-- SQLite Alembic：0001 到 `0006_legacy_admin_lockdown` 成功，用户表包含
-  `token_version` 和 `legacy_default_password_detected`。
-- PostgreSQL 16：迁移到 0006 成功；`tests/test_postgres_smoke.py` 为
-  `3 passed`，覆盖旧 admin 0005→0006、append-only trigger 和并发 ACK。
-- `cd frontend && npm ci && npm run build`：成功；仅有既有 Dashboard
+- `python3 -m pytest tests/ -q`：`409 passed, 4 skipped`。
+- SQLite Alembic：从 `0001_initial` 升级到
+  `0007_admin_hash_integrity` 成功，用户表包含 `token_version`、
+  `legacy_default_password_detected` 和 `admin_recovery_required`。
+- PostgreSQL 16：迁移到 0007 成功；`tests/test_postgres_smoke.py` 为
+  `4 passed`，覆盖旧 admin 0005→0006、损坏哈希 0006→0007 与恢复、
+  append-only trigger 和并发 ACK。
+- `cd frontend && npm run build`：成功；仅有既有 Dashboard
   chunk 大小警告。
 - `python3 -m pip check`：全局 Python 环境仍有 `pycairo`、`wcwidth`、
   `nvidia-nccl` 冲突；与仓库新增代码无直接关系。
@@ -88,10 +122,12 @@ round-trip、strict mock、摄像头关闭、WebSocket 背压、media ticket、�
 
 ## 剩余风险
 
-- 未连接真实摄像头、RTSP 断网场景、GPU、RKNN、TensorRT。
-- 未连接真实 MQTT broker、OPC UA/Modbus PLC、MES 或现场 ACK 时序。
-- 本轮未重新构建生产 Docker 镜像；只验证了 Python、SQLite、PostgreSQL
-  和前端构建。
+- BLOCKED：未连接真实摄像头、RTSP 断网和重连场景。
+- BLOCKED：未连接真实 MQTT broker、OPC UA/Modbus PLC、MES 或现场 ACK
+  时序。
+- BLOCKED：未在真实 GPU、RKNN、TensorRT 硬件上验证推理后端。
+- BLOCKED：本轮未重新构建生产 Docker 镜像，也未执行现场 API-only smoke；
+  只验证了本地 Python、SQLite、PostgreSQL 16 和前端构建。
 - ECharts 仍有 1 个 moderate advisory，当前图表输入未发现可达利用路径，
   需要后续独立主版本升级验证。
 - `SOP_ADMIN_RECOVERY_PASSWORD` 的运维分发、密钥轮换和现场保管流程需纳入
