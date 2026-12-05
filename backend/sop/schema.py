@@ -36,4 +36,4 @@ class SopDefinition(BaseModel):
     version: str = "1.0"
     description: str = ""
     steps: list[SopStep]
-    max_total_duration: int = Field(default=3600, ge=0)
+    max_total_duration: int = Field(default=3600, ge=0, le=86400)

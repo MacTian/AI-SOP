@@ -493,6 +493,7 @@ steps:
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token 有效期（分钟） |
 | `SOP_MEDIA_TICKET_TTL_SECONDS` | 30 | MJPEG/WebSocket 一次性 ticket 有效期（秒） |
 | `SOP_INITIAL_ADMIN_PASSWORD` | "" | 首次生产启动必须配置，首次登录后强制改密 |
+| `SOP_ADMIN_RECOVERY_PASSWORD` | "" | 仅用于恢复被禁用的旧默认管理员，至少 12 位且不得为 `admin123` |
 | `SOP_DEMO_MODE` | false | 显式演示模式，仅该模式允许文档中的演示凭据 |
 | `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | SQLAlchemy 连接串；PostgreSQL 使用 `postgresql+psycopg://user:pass@host/db` |
 | `SOP_BINDINGS_PATH` | sop_bindings.yaml | 摄像头/SOP 绑定文件 |
@@ -712,6 +713,9 @@ outbox_events、audit_events 以及追加式审计触发器。SQLite 试点模�
 仅本地演示可显式设置 `SOP_DEMO_MODE=true`，此时允许
 `admin/admin123`，且首次登录仍强制改密。生产环境禁止开启演示模式，并应
 将 `SOP_SECRET_KEY` 设置为稳定的随机值。
+
+升级时若检测到旧 `admin` 哈希仍可通过 `admin123` 校验，账户会被禁用。
+必须配置 `SOP_ADMIN_RECOVERY_PASSWORD` 才能恢复；恢复后的首次登录仍强制改密。
 
 ## 运行流程
 

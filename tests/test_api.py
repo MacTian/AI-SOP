@@ -277,6 +277,32 @@ def test_sop_api_rejects_negative_timeout(client, auth_headers):
     assert response.status_code in (400, 422)
 
 
+@pytest.mark.parametrize("value", [-1, 86401])
+def test_sop_api_rejects_invalid_max_total_duration(
+    client,
+    auth_headers,
+    value,
+):
+    response = client.post(
+        "/api/sop/",
+        headers=auth_headers,
+        json={
+            "sop_id": f"invalid_total_{value}",
+            "name": "Invalid Total Duration",
+            "max_total_duration": value,
+            "steps": [{
+                "step_id": "step_1",
+                "name": "Step",
+                "order": 0,
+                "timeout": 10,
+            }],
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.status_code != 500
+
+
 def test_sop_delete_not_found(client, auth_headers):
     resp = client.delete("/api/sop/nonexistent", headers=auth_headers)
     assert resp.status_code == 404

@@ -502,6 +502,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token expiration (minutes) |
 | `SOP_MEDIA_TICKET_TTL_SECONDS` | 30 | Lifetime of one-use MJPEG/WebSocket tickets |
 | `SOP_INITIAL_ADMIN_PASSWORD` | "" | Required on first production startup; user must change it after login |
+| `SOP_ADMIN_RECOVERY_PASSWORD` | "" | Recovery-only password for a legacy default admin; at least 12 characters and not `admin123` |
 | `SOP_DEMO_MODE` | false | Explicit demo mode; only this mode permits the documented demo credentials |
 | `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | SQLAlchemy URL; PostgreSQL uses `postgresql+psycopg://user:pass@host/db` |
 | `SOP_BINDINGS_PATH` | sop_bindings.yaml | Persistent camera/SOP binding file |
@@ -745,6 +746,10 @@ are available.
 demonstrations, and the first login still forces a password change. Never
 enable demo mode in production. Set `SOP_SECRET_KEY` to a stable random value
 for persistent or multi-worker deployments.
+
+If an upgrade detects a legacy `admin` hash that still accepts `admin123`, the
+account is disabled. Configure `SOP_ADMIN_RECOVERY_PASSWORD` to recover it;
+the recovery password must be changed again on first login.
 
 ## Data Flow
 

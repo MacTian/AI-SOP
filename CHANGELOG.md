@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- Disable legacy `admin` accounts whose hash still matches `admin123` in new
+  `0006` migrations and PostgreSQL startup, requiring an explicit
+  `SOP_ADMIN_RECOVERY_PASSWORD` recovery path.
+- Reject invalid SOP `max_total_duration` values at request validation instead
+  of raising a 500 during endpoint construction.
 - Enforce SOP rule and timing business bounds, and validate API-created steps
   directly through the full Pydantic schema instead of saving invalid values.
 - Persist PLC write failures as unresolved Bridge notifications, retry them

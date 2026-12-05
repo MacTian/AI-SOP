@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.audit import record_audit
@@ -39,7 +39,7 @@ class SopCreateRequest(BaseModel):
     name: str
     version: str = "1.0"
     description: str = ""
-    max_total_duration: int = 3600
+    max_total_duration: int = Field(default=3600, ge=0, le=86400)
     steps: list[SopStep]
 
 
