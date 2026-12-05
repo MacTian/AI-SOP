@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Update reachable frontend advisory paths by upgrading Axios, Vue, and
+  PostCSS without force-upgrading the unreachable ECharts major.
 - Require PostgreSQL startup to match the single Alembic head instead of
   creating unversioned tables, and make concurrent integration ACK upserts
   idempotent under PostgreSQL.
