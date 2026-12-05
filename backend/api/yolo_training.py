@@ -10,6 +10,7 @@ import shutil
 import stat
 import threading
 import time
+import urllib.request
 import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
@@ -69,14 +70,35 @@ else:
 MODELS_DIR.mkdir(parents=True, exist_ok=True)
 MODEL_REGISTRY_PATH = Path(settings.model_registry_path)
 
-PRESET_TRAINING_MODELS = frozenset({
-    "yolo26n.pt",
-    "yolo26s.pt",
-    "yolo26m.pt",
-    "yolov8n.pt",
-    "yolov8s.pt",
-    "yolov8m.pt",
-})
+_PRESET_RELEASE_BASE = (
+    "https://github.com/ultralytics/assets/releases/download/v8.4.0"
+)
+PRESET_TRAINING_MODELS = {
+    "yolo26n.pt": {
+        "url": f"{_PRESET_RELEASE_BASE}/yolo26n.pt",
+        "sha256": "9b09cc8bf347f0fc8a5f7657480587f25db09b34bf33b0652110fb03a8ad4fef",
+    },
+    "yolo26s.pt": {
+        "url": f"{_PRESET_RELEASE_BASE}/yolo26s.pt",
+        "sha256": "646f8bc3fe0a656803d95c294f7852321748cb29d13466a1af8862e2db384a1b",
+    },
+    "yolo26m.pt": {
+        "url": f"{_PRESET_RELEASE_BASE}/yolo26m.pt",
+        "sha256": "401cea9ab23ad19246ff7744859816bc599f350e93c9dd30367b6f0a0745d0b7",
+    },
+    "yolov8n.pt": {
+        "url": f"{_PRESET_RELEASE_BASE}/yolov8n.pt",
+        "sha256": "f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36",
+    },
+    "yolov8s.pt": {
+        "url": f"{_PRESET_RELEASE_BASE}/yolov8s.pt",
+        "sha256": "1f47a78bf100391c2a140b7ac73a1caae18c32779be7d310658112f7ac9aa78a",
+    },
+    "yolov8m.pt": {
+        "url": f"{_PRESET_RELEASE_BASE}/yolov8m.pt",
+        "sha256": "5d4a90cdc7a21786cc59cd19778e9eafff836df9e2da32524737c7ee6efe4fe5",
+    },
+}
 BLOCKED_ARCHIVE_SUFFIXES = frozenset({
     ".pt",
     ".pth",
@@ -1001,37 +1023,68 @@ def _run_training(config: dict, dataset_dir: str):
 
 
 def _download_pretrained(model_name: str) -> str:
-    """Try to download pre-trained model from China mirror first, fallback to default."""
+    """Load a pinned preset from cache or the official release."""
     resolved = resolve_training_model(model_name)
     if Path(resolved).is_absolute():
         return resolved
     model_name = resolved
+    metadata = PRESET_TRAINING_MODELS.get(model_name)
+    if not metadata or not metadata.get("sha256"):
+        raise RuntimeError(
+            f"Preset {model_name} has no pinned SHA-256"
+        )
+    expected_hash = str(metadata["sha256"]).lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
+        raise RuntimeError(f"Preset {model_name} has an invalid SHA-256")
     model_path = BASE_DIR / "models" / model_name
     if model_path.exists():
+        actual_hash = _sha256_file(model_path)
+        if actual_hash != expected_hash:
+            model_path.unlink(missing_ok=True)
+            raise RuntimeError(
+                f"Preset {model_name} failed SHA-256 validation"
+            )
         return str(model_path)
 
     model_path.parent.mkdir(parents=True, exist_ok=True)
-
-    # Try China mirror first
-    china_url = f"https://ghfast.top/https://github.com/ultralytics/assets/releases/download/v8.4.0/{model_name}"
+    temporary_path = model_path.with_suffix(model_path.suffix + ".tmp")
     try:
-        _log(f"Downloading {model_name} from China mirror...")
-        import urllib.request
-        urllib.request.urlretrieve(china_url, str(model_path))
-        _log(f"Downloaded from China mirror: {model_name}")
+        _log(f"Downloading {model_name} from official release...")
+        urllib.request.urlretrieve(
+            str(metadata["url"]),
+            str(temporary_path),
+        )
+        actual_hash = _sha256_file(temporary_path)
+        if actual_hash != expected_hash:
+            raise RuntimeError(
+                f"Downloaded preset {model_name} failed SHA-256 validation"
+            )
+        temporary_path.replace(model_path)
+        _log(f"Downloaded official preset: {model_name}")
         return str(model_path)
-    except Exception as e:
-        _log(f"China mirror failed ({e}), using default Ultralytics download...")
-
-    # Fallback: let ultralytics handle it
-    return model_name
+    except Exception as exc:
+        temporary_path.unlink(missing_ok=True)
+        if isinstance(exc, RuntimeError):
+            raise
+        raise RuntimeError(
+            f"Failed to download pinned preset {model_name}: {exc}"
+        ) from exc
 
 
 def _load_yolo_model(model_path: str):
     """Single guarded entrypoint for training model deserialization."""
+    path = Path(model_path)
+    metadata = PRESET_TRAINING_MODELS.get(path.name)
+    if metadata:
+        expected_hash = str(metadata.get("sha256") or "").lower()
+        actual_hash = _sha256_file(path)
+        if actual_hash != expected_hash:
+            raise RuntimeError(
+                f"Preset {path.name} failed SHA-256 validation"
+            )
     from ultralytics import YOLO
 
-    return YOLO(model_path)
+    return YOLO(str(path))
 
 
 @router.get("/gpu-info")

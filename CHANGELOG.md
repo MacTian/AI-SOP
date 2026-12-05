@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Pin every downloadable training preset to the official Ultralytics release
+  URL and SHA-256, validating cache hits, downloads, and the final loader path.
 - Validate YOLO training start parameters with a Pydantic schema, derive the
   output directory only from the server-side dataset name, and reject path
   escapes and unsafe ranges.
