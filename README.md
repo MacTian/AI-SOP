@@ -204,7 +204,7 @@ cd frontend && npm ci
 # Method 3: Docker deployment
 docker compose up --build
 # → http://localhost:8000
-# → The detector downloads yolo26n.pt on first startup and falls back to mock mode if unavailable
+# → The detector downloads yolo26n.pt on first startup; failures stop startup unless mock is explicitly allowed
 ```
 
 ### 3. Access System
@@ -216,7 +216,7 @@ docker compose up --build
 | http://localhost:8000 | Full application (frontend + API + WebSocket) |
 | http://localhost:8000/docs | Swagger API documentation |
 | `http://localhost:8000/health` | Runtime and integration metrics |
-| `http://localhost:8000/video/stream?token=<JWT>` | Authenticated MJPEG video stream |
+| `http://localhost:8000/video/stream?ticket=<media-ticket>` | Authenticated MJPEG video stream |
 
 **Development Mode:**
 
@@ -391,16 +391,17 @@ steps:
 ### Video
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/video/stream?token=` | MJPEG video stream using Bearer header or query token |
-| GET | `/video/snapshot?token=` | Single JPEG snapshot using Bearer header or query token |
-| GET | `/screenshots/{filename}` | Get screenshot file (Bearer or query token required) |
+| GET | `/video/stream?ticket=` | MJPEG video stream using Bearer header or scoped ticket |
+| GET | `/video/snapshot?ticket=` | Single JPEG snapshot using Bearer header or scoped ticket |
+| GET | `/screenshots/{filename}` | Get screenshot file with Bearer header |
 | GET | `/video/cameras` | List active camera IDs and display-safe source labels |
-| GET | `/video/stream/{camera_id}?token=` | Specific camera MJPEG stream |
+| GET | `/video/stream/{camera_id}?ticket=` | Specific camera MJPEG stream |
 | POST | `/api/video/analyze` | Upload video file for analysis |
 
-Live video endpoints accept either `Authorization: Bearer <JWT>` or `?token=<JWT>`.
-The frontend uses the query token because browser `<img>` tags cannot attach an
-Authorization header.
+Live video endpoints accept `Authorization: Bearer <JWT>` for API clients, or a
+short-lived one-use `?ticket=` minted by `POST /api/auth/media-ticket`.
+General JWT query parameters are rejected. Browser `<img>` and WebSocket
+clients use tickets scoped to the user, transport, and camera/resource.
 
 ### Training
 | Method | Path | Description |
@@ -467,6 +468,8 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_CAMERA_READ_FAILURES_BEFORE_RECONNECT` | 10 | Consecutive reads before reconnect |
 | `SOP_CAMERA_RECONNECT_INITIAL_SECONDS` | 1 | Initial reconnect delay |
 | `SOP_CAMERA_RECONNECT_MAX_SECONDS` | 30 | Maximum reconnect delay |
+| `SOP_CAMERA_START_TIMEOUT_SECONDS` | 15 | Maximum wait for the capture thread to open the source |
+| `SOP_CAMERA_STOP_WAIT_SECONDS` | 12 | Maximum wait for the capture thread to finish and release |
 | `SOP_MODEL_PATH` | models/yolo26n.pt | YOLO model path |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | Detection confidence threshold |
 | `SOP_INFERENCE_INTERVAL` | 0.5 | Inference interval (seconds) |
@@ -475,18 +478,32 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_ONNX_CLASS_NAMES_PATH` | "" | Class-name sidecar (defaults to `<model>.names.json`) |
 | `SOP_INFERENCE_PROVIDER` | CPUExecutionProvider | ONNX Runtime provider |
 | `SOP_INFERENCE_DEVICE` | "" | Torch device (e.g. `cpu`, `cuda:0`); blank = auto |
-| `SOP_INFERENCE_STRICT` | false | Raise instead of silently falling back to mock |
+| `SOP_INFERENCE_STRICT` | true | Fail closed when model or runtime validation fails |
+| `SOP_ALLOW_MOCK_INFERENCE` | false | Explicitly allow mock inference and report degraded health |
 | `SOP_RKNN_MODEL_PATH` | models/yolo26n.rknn | RKNN model path (RK3588) |
 | `SOP_TENSORRT_ENGINE_PATH` | models/yolo26n.engine | TensorRT engine path (CUDA host) |
+| `SOP_MODEL_REGISTRY_PATH` | models/trusted_models.json | SHA-256 registry for non-preset trusted `.pt` models |
+| `SOP_TRAINING_UPLOAD_MAX_BYTES` | 536870912 | Maximum dataset ZIP upload size |
+| `SOP_TRAINING_ZIP_MAX_UNCOMPRESSED_BYTES` | 8589934592 | Maximum extracted dataset size |
+| `SOP_TRAINING_ZIP_MAX_MEMBERS` | 20000 | Maximum ZIP member count |
+| `SOP_TRAINING_ZIP_MAX_COMPRESSION_RATIO` | 100 | Maximum compression ratio for large members |
+| `SOP_TRAINING_ZIP_EXTRACT_TIMEOUT_SECONDS` | 300 | Dataset extraction timeout |
+| `SOP_TRAINING_MIN_FREE_BYTES` | 1073741824 | Free-space reserve required before extraction |
 | `SOP_LSTM_MODEL_PATH` | backend/inference/models/lstm_step_classifier.pt | Temporal model path |
 | `SOP_LSTM_MIN_CONFIDENCE` | 0.5 | Minimum temporal-model action confidence |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | Default hit-frame confirmation count |
 | `SOP_STRICT_ORDER` | false | Strict order mode (disallow step skipping) |
 | `SOP_ALERT_COOLDOWN` | 30 | Alert deduplication cooldown (seconds) |
 | `SOP_TIMEOUT_CHECK_INTERVAL` | 2 | Seconds between timeout supervisor sweeps |
+| `SOP_WEBSOCKET_QUEUE_SIZE` | 64 | Maximum queued messages per WebSocket client |
+| `SOP_WEBSOCKET_SEND_TIMEOUT_SECONDS` | 2 | Per-client send timeout before disconnect |
+| `SOP_WEBSOCKET_BROADCAST_QUEUE_SIZE` | 1000 | Bounded process-wide real-time broadcast queue |
 | `SOP_SECRET_KEY` | Auto-generated if unset | JWT signing key (set a stable random value in production) |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token expiration (minutes) |
-| `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | Default admin password |
+| `SOP_MEDIA_TICKET_TTL_SECONDS` | 30 | Lifetime of one-use MJPEG/WebSocket tickets |
+| `SOP_INITIAL_ADMIN_PASSWORD` | "" | Required on first production startup; user must change it after login |
+| `SOP_ADMIN_RECOVERY_PASSWORD` | "" | Recovery-only password for a legacy default admin; at least 12 characters and not `admin123` |
+| `SOP_DEMO_MODE` | false | Explicit demo mode; only this mode permits the documented demo credentials |
 | `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | SQLAlchemy URL; PostgreSQL uses `postgresql+psycopg://user:pass@host/db` |
 | `SOP_BINDINGS_PATH` | sop_bindings.yaml | Persistent camera/SOP binding file |
 | `SOP_WEBHOOK_URL` | "" | Optional signed event webhook URL |
@@ -502,6 +519,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_EVENT_RETRY_BASE_SECONDS` | 1 | Initial exponential-backoff delay |
 | `SOP_EVENT_RETRY_MAX_SECONDS` | 30 | Maximum retry delay |
 | `SOP_EVENT_SHUTDOWN_FLUSH_SECONDS` | 5 | Graceful shutdown flush timeout |
+| `SOP_OUTBOX_POLL_INTERVAL_SECONDS` | 0.2 | Durable integration outbox polling interval |
 | `SOP_DEAD_LETTER_PATH` | dead_letters.jsonl | Durable failed-event store |
 
 ## Testing
@@ -571,7 +589,7 @@ Install the ONNX-only dependency set and switch the backend:
 ```bash
 pip install -r requirements-onnx.txt
 export SOP_INFERENCE_BACKEND=onnx
-export SOP_INFERENCE_STRICT=true   # optional: fail instead of mock fallback
+export SOP_ALLOW_MOCK_INFERENCE=false
 ```
 
 Strict mode also requires the class-name sidecar: a missing or malformed
@@ -649,6 +667,11 @@ as `failed`. If the PLC keeps its ack tag at `1` until the next event, set
 `ack_mode: edge` on the mapping so the bridge clears the tag before writing a
 new status.
 
+The bridge persists pending writes and completed event IDs in
+`BRIDGE_STATE_PATH` (default `bridge/bridge-state.db`). Keep this file on
+durable storage. MQTT uses the stable `client_id` and
+`clean_session: false` settings from `bridge/config.yaml`.
+
 **Safety:** this bridge is not a safety-rated interlock. Validate tag
 mapping, ack semantics, and failure behavior for the specific plant before
 connecting any machine actuator.
@@ -697,10 +720,11 @@ Alembic before starting production instances:
 alembic upgrade head
 ```
 
-The initial revision (`0001_initial`) creates users, operation records,
-integration acks, audit events, and the SQLite append-only triggers. The
-application still creates missing tables at startup for pilot/SQLite
-convenience; production upgrades should use reviewed Alembic revisions.
+The migration chain creates users, operation records, integration acks, media
+tickets, outbox events, audit events, and append-only audit triggers. SQLite
+still creates missing pilot tables at startup. PostgreSQL never uses
+`create_all`; startup fails unless `alembic_version` exactly matches the
+single current head.
 
 Multi-worker or multi-instance deployments must set a stable
 `SOP_SECRET_KEY`; otherwise each process generates its own key and tokens are
@@ -709,13 +733,26 @@ rejected across workers. For an existing SQLite pilot, follow the
 
 ## Default Account
 
-Admin account auto-created on first launch:
+Admin account is created on first launch only when
+`SOP_INITIAL_ADMIN_PASSWORD` is configured. Production startup fails if the
+password is missing. The account must change its password before other APIs
+are available.
 
 | Username | Password | Role |
 |----------|----------|------|
-| admin | admin123 | admin |
+| admin | configured `SOP_INITIAL_ADMIN_PASSWORD` | admin |
 
-**Production note:** Before exposing the service, override `SOP_DEFAULT_ADMIN_PASSWORD` and set `SOP_SECRET_KEY` to a stable random value. Docker Compose intentionally leaves `SOP_SECRET_KEY` unset, so the backend generates a per-process key unless you provide one.
+**Demo only:** `SOP_DEMO_MODE=true` permits `admin/admin123` for local
+demonstrations, and the first login still forces a password change. Never
+enable demo mode in production. Set `SOP_SECRET_KEY` to a stable random value
+for persistent or multi-worker deployments.
+
+If an upgrade detects a legacy `admin` hash that still accepts `admin123`, the
+account is disabled. Configure `SOP_ADMIN_RECOVERY_PASSWORD` to recover it;
+the recovery password must be changed again on first login. Administrators
+whose stored bcrypt hash cannot be parsed are also disabled and require the
+same recovery password; startup fails if no usable active administrator
+remains.
 
 ## Data Flow
 

@@ -47,6 +47,7 @@ class HandExtractor:
         except Exception as e:
             logger.warning(f"Failed to load HandLandmarker: {e}")
             self._landmarker = None
+            raise RuntimeError(f"Failed to load HandLandmarker: {e}") from e
 
     def extract(self, frame: np.ndarray) -> np.ndarray:
         """Extract hand keypoints from a frame.

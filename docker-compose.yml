@@ -14,7 +14,6 @@ services:
       - SOP_CONFIDENCE_THRESHOLD=0.5
       - SOP_INFERENCE_INTERVAL=0.5
       - SOP_DEFAULT_CONFIRM_FRAMES=3
-      - SOP_DEFAULT_ADMIN_PASSWORD=admin123
     devices:
       - /dev/video0:/dev/video0
     restart: unless-stopped
@@ -27,8 +26,10 @@ services:
     environment:
       - BRIDGE_CONFIG=/app/bridge/config.yaml
       - BRIDGE_ACK_TOKEN=${SOP_INTEGRATION_ACK_TOKEN:-}
+      - BRIDGE_STATE_PATH=/app/bridge/state/bridge-state.db
     volumes:
       - ./bridge/config.yaml:/app/bridge/config.yaml:ro
+      - ./bridge/state:/app/bridge/state
     depends_on:
       - sop-monitor
     restart: unless-stopped

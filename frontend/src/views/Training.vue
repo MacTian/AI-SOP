@@ -232,10 +232,11 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import http from '../api/http'
+import { issueMediaTicket } from '../api/media'
 import StepEditor from '../components/StepEditor.vue'
 
 const router = useRouter()
-const streamUrl = '/video/stream'
+const streamUrl = ref('')
 const videoEl = ref(null)
 
 const sopName = ref('')
@@ -372,7 +373,15 @@ function formatDuration(seconds) {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
-onMounted(fetchStatus)
+onMounted(async () => {
+  await fetchStatus()
+  try {
+    const ticket = await issueMediaTicket('video_stream', 'default')
+    streamUrl.value = `/video/stream?ticket=${encodeURIComponent(ticket)}`
+  } catch {
+    streamUrl.value = ''
+  }
+})
 onUnmounted(() => {
   if (timerInterval) clearInterval(timerInterval)
   if (statusInterval) clearInterval(statusInterval)

@@ -195,7 +195,7 @@ cd frontend && npm ci
 # 方式三：Docker 部署
 docker compose up --build
 # → http://localhost:8000
-# → 首次启动会下载 yolo26n.pt，下载不可用时自动降级为 mock 模式
+# → 首次启动会下载 yolo26n.pt；下载失败时默认拒绝启动，除非显式允许 mock
 ```
 
 ### 3. 访问系统
@@ -207,7 +207,7 @@ SPA 模式（推荐）：
 | http://localhost:8000 | 完整应用（前端 + API + WebSocket） |
 | http://localhost:8000/docs | Swagger API 文档 |
 | `http://localhost:8000/health` | 运行指标与集成状态 |
-| `http://localhost:8000/video/stream?token=<JWT>` | 认证后的 MJPEG 视频流 |
+| `http://localhost:8000/video/stream?ticket=<media-ticket>` | 认证后的 MJPEG 视频流 |
 
 开发模式：
 
@@ -382,15 +382,17 @@ steps:
 ### 视频
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/video/stream?token=` | MJPEG 视频流，支持 Bearer Header 或查询参数 Token |
-| GET | `/video/snapshot?token=` | 单帧 JPEG 截图，支持 Bearer Header 或查询参数 Token |
-| GET | `/screenshots/{filename}` | 获取截图（Bearer 或查询参数 Token） |
+| GET | `/video/stream?ticket=` | MJPEG 视频流，支持 Bearer Header 或作用域 ticket |
+| GET | `/video/snapshot?ticket=` | 单帧 JPEG 截图，支持 Bearer Header 或作用域 ticket |
+| GET | `/screenshots/{filename}` | 使用 Bearer Header 获取截图 |
 | GET | `/video/cameras` | 列出活跃摄像头 ID 和脱敏源标签 |
-| GET | `/video/stream/{camera_id}?token=` | 指定摄像头 MJPEG 流 |
+| GET | `/video/stream/{camera_id}?ticket=` | 指定摄像头 MJPEG 流 |
 | POST | `/api/video/analyze` | 上传视频文件分析 |
 
-实时视频端点支持 `Authorization: Bearer <JWT>` 或 `?token=<JWT>`。
-前端使用查询参数 Token，因为浏览器 `<img>` 无法附加 Authorization Header。
+实时视频端点支持 API 客户端使用 `Authorization: Bearer <JWT>`，浏览器使用
+`POST /api/auth/media-ticket` 签发的短期一次性 `?ticket=`。通用 JWT 查询参数
+会被拒绝，ticket 绑定用户、传输类型和摄像头资源。
+浏览器 `<img>` 和 WebSocket 改用短期一次性 ticket，不再使用长期 JWT 查询参数。
 
 ### 训练
 | 方法 | 路径 | 说明 |
@@ -457,6 +459,8 @@ steps:
 | `SOP_CAMERA_READ_FAILURES_BEFORE_RECONNECT` | 10 | 触发重连前的连续读取失败次数 |
 | `SOP_CAMERA_RECONNECT_INITIAL_SECONDS` | 1 | 初始重连延迟 |
 | `SOP_CAMERA_RECONNECT_MAX_SECONDS` | 30 | 最大重连延迟 |
+| `SOP_CAMERA_START_TIMEOUT_SECONDS` | 15 | 等待采集线程打开源的最长时间 |
+| `SOP_CAMERA_STOP_WAIT_SECONDS` | 12 | 等待采集线程结束并释放的最长时间 |
 | `SOP_MODEL_PATH` | models/yolo26n.pt | YOLO 模型路径 |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | 检测置信度阈值 |
 | `SOP_INFERENCE_INTERVAL` | 0.5 | 推理间隔（秒） |
@@ -465,18 +469,32 @@ steps:
 | `SOP_ONNX_CLASS_NAMES_PATH` | "" | 类名 sidecar（默认 `<model>.names.json`） |
 | `SOP_INFERENCE_PROVIDER` | CPUExecutionProvider | ONNX Runtime Provider |
 | `SOP_INFERENCE_DEVICE` | "" | Torch 设备（如 `cpu`、`cuda:0`），留空自动选择 |
-| `SOP_INFERENCE_STRICT` | false | 失败时抛错，而非静默降级 mock |
+| `SOP_INFERENCE_STRICT` | true | 模型或运行时校验失败时拒绝启动 |
+| `SOP_ALLOW_MOCK_INFERENCE` | false | 显式允许 mock 推理，并让健康检查报告降级 |
 | `SOP_RKNN_MODEL_PATH` | models/yolo26n.rknn | RKNN 模型路径（RK3588） |
 | `SOP_TENSORRT_ENGINE_PATH` | models/yolo26n.engine | TensorRT engine 路径（CUDA 主机） |
+| `SOP_MODEL_REGISTRY_PATH` | models/trusted_models.json | 非预置可信 `.pt` 的 SHA-256 注册表 |
+| `SOP_TRAINING_UPLOAD_MAX_BYTES` | 536870912 | 数据集 ZIP 最大上传字节数 |
+| `SOP_TRAINING_ZIP_MAX_UNCOMPRESSED_BYTES` | 8589934592 | 解压后数据集最大字节数 |
+| `SOP_TRAINING_ZIP_MAX_MEMBERS` | 20000 | ZIP 最大成员数 |
+| `SOP_TRAINING_ZIP_MAX_COMPRESSION_RATIO` | 100 | 大文件最大压缩比 |
+| `SOP_TRAINING_ZIP_EXTRACT_TIMEOUT_SECONDS` | 300 | 解压超时时间 |
+| `SOP_TRAINING_MIN_FREE_BYTES` | 1073741824 | 解压前必须保留的磁盘空间 |
 | `SOP_LSTM_MODEL_PATH` | backend/inference/models/lstm_step_classifier.pt | 时序模型路径 |
 | `SOP_LSTM_MIN_CONFIDENCE` | 0.5 | 时序动作最低置信度 |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | 默认命中帧确认数 |
 | `SOP_STRICT_ORDER` | false | 严格顺序模式（禁止跳步） |
 | `SOP_ALERT_COOLDOWN` | 30 | 告警去重冷却（秒） |
 | `SOP_TIMEOUT_CHECK_INTERVAL` | 2 | 超时监督扫描间隔（秒） |
+| `SOP_WEBSOCKET_QUEUE_SIZE` | 64 | 每个 WebSocket 客户端的最大排队消息数 |
+| `SOP_WEBSOCKET_SEND_TIMEOUT_SECONDS` | 2 | 单客户端发送超时，超时后断开 |
+| `SOP_WEBSOCKET_BROADCAST_QUEUE_SIZE` | 1000 | 进程级实时广播有界队列长度 |
 | `SOP_SECRET_KEY` | 未设置时自动生成 | JWT 签名密钥（生产环境请设置稳定的随机值） |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | Token 有效期（分钟） |
-| `SOP_DEFAULT_ADMIN_PASSWORD` | admin123 | 默认管理员密码 |
+| `SOP_MEDIA_TICKET_TTL_SECONDS` | 30 | MJPEG/WebSocket 一次性 ticket 有效期（秒） |
+| `SOP_INITIAL_ADMIN_PASSWORD` | "" | 首次生产启动必须配置，首次登录后强制改密 |
+| `SOP_ADMIN_RECOVERY_PASSWORD` | "" | 仅用于恢复被禁用的旧默认管理员，至少 12 位且不得为 `admin123` |
+| `SOP_DEMO_MODE` | false | 显式演示模式，仅该模式允许文档中的演示凭据 |
 | `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | SQLAlchemy 连接串；PostgreSQL 使用 `postgresql+psycopg://user:pass@host/db` |
 | `SOP_BINDINGS_PATH` | sop_bindings.yaml | 摄像头/SOP 绑定文件 |
 | `SOP_WEBHOOK_URL` | "" | 可选的事件 Webhook 地址 |
@@ -492,6 +510,7 @@ steps:
 | `SOP_EVENT_RETRY_BASE_SECONDS` | 1 | 指数退避初始延迟 |
 | `SOP_EVENT_RETRY_MAX_SECONDS` | 30 | 最大重试延迟 |
 | `SOP_EVENT_SHUTDOWN_FLUSH_SECONDS` | 5 | 优雅关闭时的队列刷新超时 |
+| `SOP_OUTBOX_POLL_INTERVAL_SECONDS` | 0.2 | 持久 Outbox 扫描间隔（秒） |
 | `SOP_DEAD_LETTER_PATH` | dead_letters.jsonl | 持久化失败事件文件 |
 
 ## 测试
@@ -556,7 +575,7 @@ python3 scripts/export_onnx.py models/yolo26n.pt --output models/yolo26n.onnx
 ```bash
 pip install -r requirements-onnx.txt
 export SOP_INFERENCE_BACKEND=onnx
-export SOP_INFERENCE_STRICT=true   # 可选：失败时抛错而非降级 mock
+export SOP_ALLOW_MOCK_INFERENCE=false
 ```
 
 严格模式还要求类名 sidecar：缺失或损坏时直接抛错，而不是静默使用数字类名
@@ -627,6 +646,10 @@ Docker：`docker compose --profile bridge up`。监控服务需设置
 重试后仍写失败会上报 `failed`。若 PLC 的 ack tag 在确认后保持为 `1`，
 在 mapping 上设置 `ack_mode: edge`，bridge 会在写入下一状态前先复位它。
 
+Bridge 将 pending 和已完成 `event_id` 持久化到 `BRIDGE_STATE_PATH`
+（默认 `bridge/bridge-state.db`）。该文件必须放在可靠磁盘上；MQTT 使用
+`bridge/config.yaml` 中的稳定 `client_id` 和 `clean_session: false`。
+
 **安全声明：** 该桥接不是安全级联锁。接入任何执行机构前，必须按具体工厂
 验证 tag 映射、确认语义与故障行为。
 
@@ -670,22 +693,29 @@ SQLite 上通过触发器拒绝 `audit_events` 的 `UPDATE`/`DELETE`。PostgreSQ
 alembic upgrade head
 ```
 
-首个 revision（`0001_initial`）创建 users、operation_records、
-integration_acks、audit_events 以及 SQLite 追加式触发器。应用启动仍会为
-试点/SQLite 创建缺失表；生产升级应使用经过评审的 Alembic revision。
+迁移链创建 users、operation_records、integration_acks、media_tickets、
+outbox_events、audit_events 以及追加式审计触发器。SQLite 试点模式仍会
+补建缺失表；PostgreSQL 不再使用裸 `create_all`，启动时必须精确匹配当前
+唯一 Alembic head。
 
 已有 SQLite 试点数据迁移到 PostgreSQL，请按
 [SQLite → PostgreSQL 迁移指南](docs/deployment/postgres-migration.md) 操作。
 
 ## 默认账户
 
-首次启动自动创建管理员账户：
+首次启动仅在配置 `SOP_INITIAL_ADMIN_PASSWORD` 后创建管理员账户。未配置时
+生产模式拒绝启动，首次登录必须先改密，改密前不能访问其他业务 API。
 
 | 用户名 | 密码 | 角色 |
 |--------|------|------|
-| admin | admin123 | admin |
+| admin | 配置的 `SOP_INITIAL_ADMIN_PASSWORD` | admin |
 
-生产环境暴露服务前，请覆盖 `SOP_DEFAULT_ADMIN_PASSWORD`，并将 `SOP_SECRET_KEY` 设置为稳定的随机值。Docker Compose 有意不设置 `SOP_SECRET_KEY`，未提供时后端会为当前进程生成临时密钥。
+仅本地演示可显式设置 `SOP_DEMO_MODE=true`，此时允许
+`admin/admin123`，且首次登录仍强制改密。生产环境禁止开启演示模式，并应
+将 `SOP_SECRET_KEY` 设置为稳定的随机值。
+
+升级时若检测到旧 `admin` 哈希仍可通过 `admin123` 校验，账户会被禁用。
+必须配置 `SOP_ADMIN_RECOVERY_PASSWORD` 才能恢复；恢复后的首次登录仍强制改密。
 
 ## 运行流程
 

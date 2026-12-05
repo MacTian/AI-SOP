@@ -36,10 +36,20 @@ class BaseDetector:
         "screwdriver", "wrench", "board", "solder", "label",
     ]
 
-    def _init_mock(self):
+    def _allow_mock_fallback(self) -> bool:
+        return bool(
+            getattr(self._config, "allow_mock_inference", False)
+        )
+
+    def _init_mock(self, reason: str = "mock inference enabled"):
         """Switch this backend into deterministic mock mode."""
         self._is_mock = True
         self._class_names = list(self.MOCK_CLASS_NAMES)
+        self._degradation_reason = reason
+
+    @property
+    def degradation_reason(self) -> str | None:
+        return getattr(self, "_degradation_reason", None)
 
     def _mock_detect(self, frame: np.ndarray) -> list[Detection]:
         """Generate deterministic mock detections for testing."""

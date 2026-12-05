@@ -17,6 +17,7 @@ from backend.camera.multi_camera import MultiCameraManager
 from backend.camera.preprocessor import ImagePreprocessor
 from backend.inference.factory import create_detector
 from backend.inference.engine import InferenceEngine
+from backend.inference.model_manager import ModelManager
 from backend.extractor.rule_engine import RuleEngine
 from backend.extractor.event import SopEvent
 from backend.sop.state_machine import StateMachineEngine
@@ -28,17 +29,31 @@ from backend.training.analyzer import StepAnalyzer
 from backend.inference.lstm_trainer import LstmTrainer
 from backend.inference.hand_extractor import HandExtractor
 from backend.inference.gesture_classifier import GestureClassifier
+from backend.inference.gesture_runtime import HandGestureRuntime
 from backend.inference.feature_fusion import fuse_features
 from backend.inference.hand_extractor import TOTAL_HAND_FEATURE_SIZE
 from backend.inference.temporal_runtime import TemporalPrediction, TemporalRuntime
+from backend.inference.health import build_inference_health
 from backend.models.database import init_db, SessionLocal
 from backend.models.record import OperationRecord
 from backend.observability.metrics import metrics
 from backend.integrations.events import EventDispatcher, build_event_dispatcher
+from backend.integrations.outbox import (
+    OutboxWorker,
+    enqueue_outbox,
+    record_outbox_store_failure,
+)
 from backend.integrations.dead_letter import DeadLetterStore
 
 # Import routers
-from backend.api.ws import router as ws_router, heartbeat_loop, broadcast_event
+from backend.api.ws import (
+    router as ws_router,
+    heartbeat_loop,
+    broadcast_event,
+    queue_broadcast,
+    start_broadcast_worker,
+    stop_broadcast_worker,
+)
 from backend.api.sop import router as sop_router
 from backend.api.alert_config import router as alert_config_router
 from backend.api.stats import router as stats_router
@@ -57,6 +72,7 @@ from backend.api.bindings import router as bindings_router
 from backend.api import bindings as bindings_api
 from backend.api.integrations import router as integrations_router
 from backend.api import integrations as integrations_api
+from backend.api import yolo_training as yolo_training_api
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -64,12 +80,15 @@ logger = logging.getLogger(__name__)
 # Shared components (initialized in lifespan)
 camera: CameraCapture | None = None
 inference_engine: InferenceEngine | None = None
+detector = None
+model_manager: ModelManager | None = None
 multi_camera: MultiCameraManager | None = None
 state_machine: StateMachineEngine | None = None
 alert_manager: AlertManager | None = None
 rule_engine: RuleEngine | None = None
 event_dispatcher: EventDispatcher = EventDispatcher([])
 dead_letter_store: DeadLetterStore | None = None
+outbox_worker: OutboxWorker | None = None
 
 # Event loop captured during startup, used to broadcast from worker threads
 _loop: asyncio.AbstractEventLoop | None = None
@@ -100,8 +119,12 @@ def _load_sop_rules(sop_mgr: SopManager, rules: RuleEngine):
             logger.warning(f"Failed to load rules for {sop_meta['sop_id']}: {e}")
 
 
-def _save_record(event, screenshot_path=None):
-    """Persist a SopEvent to the database."""
+def _save_record(
+    event,
+    screenshot_path=None,
+    outbox_messages: list[tuple[str, dict]] | None = None,
+) -> bool:
+    """Persist an event and its outbox messages in one transaction."""
     db = SessionLocal()
     try:
         record = OperationRecord(
@@ -116,10 +139,22 @@ def _save_record(event, screenshot_path=None):
             timestamp=event.timestamp,
         )
         db.add(record)
+        for event_type, payload in outbox_messages or []:
+            outbox_payload = dict(payload)
+            outbox_payload.setdefault("event_id", event.event_id)
+            enqueue_outbox(
+                db,
+                event_id=event.event_id,
+                event_type=event_type,
+                payload=outbox_payload,
+            )
         db.commit()
+        return True
     except Exception as e:
         db.rollback()
+        record_outbox_store_failure(str(e))
         logger.error(f"Failed to save record: {e}")
+        return False
     finally:
         db.close()
 
@@ -160,15 +195,8 @@ def sync_sop_instances(
 
 
 def _broadcast(event_type: str, payload: dict):
-    """Schedule a WebSocket broadcast. Safe to call from any thread."""
-    if _loop is None or _loop.is_closed():
-        return
-    try:
-        _loop.call_soon_threadsafe(
-            asyncio.ensure_future, broadcast_event(event_type, payload)
-        )
-    except RuntimeError:
-        pass  # Loop shutting down
+    """Queue a WebSocket broadcast from any thread."""
+    queue_broadcast(event_type, payload)
 
 
 def _alert_payload(alert) -> dict:
@@ -216,15 +244,15 @@ def _process_timeouts() -> list[tuple[SopEvent, object]]:
                 details={"timeout": step.timeout if step else None},
             )
             alert = alert_manager.process_event(event) if alert_manager else None
-            _save_record(event)
             metrics.record_event(camera_id, event.status)
-            event_dispatcher.emit("sop_event", {
+            outbox_messages = [("sop_event", {
                 **event.to_dict(),
                 "state_changed": True,
                 "step_status": "timeout",
-            })
+            })]
             if alert:
-                event_dispatcher.emit("alert", _alert_payload(alert))
+                outbox_messages.append(("alert", _alert_payload(alert)))
+            _save_record(event, outbox_messages=outbox_messages)
             emitted.append((event, alert))
 
     return emitted
@@ -248,8 +276,10 @@ async def timeout_loop(interval: float):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup and shutdown lifecycle."""
-    global camera, inference_engine, multi_camera, state_machine
+    global camera, inference_engine, detector, model_manager
+    global multi_camera, state_machine
     global alert_manager, rule_engine, event_dispatcher, dead_letter_store
+    global outbox_worker
     global _loop, _heartbeat_task, _timeout_task
 
     logger.info("Starting AI SOP Monitor...")
@@ -264,6 +294,8 @@ async def lifespan(app: FastAPI):
     camera = CameraCapture()
     detector = create_detector()
     inference_engine = InferenceEngine(camera, detector)
+    model_manager = ModelManager(lambda: create_detector())
+    yolo_training_api.set_model_manager(model_manager)
     state_machine = StateMachineEngine(strict_order=settings.strict_order)
     alert_manager = AlertManager()
     rule_engine = RuleEngine()
@@ -272,6 +304,16 @@ async def lifespan(app: FastAPI):
         settings,
         dead_letter_store=dead_letter_store,
     )
+    outbox_worker = OutboxWorker(
+        event_dispatcher,
+        SessionLocal,
+        max_attempts=settings.event_max_attempts,
+        retry_base_seconds=settings.event_retry_base_seconds,
+        retry_max_seconds=settings.event_retry_max_seconds,
+        poll_interval=settings.outbox_poll_interval_seconds,
+        dead_letter_store=dead_letter_store,
+    )
+    outbox_worker.start()
     integrations_api.set_dependencies(event_dispatcher, dead_letter_store)
     sop_manager = SopManager()
     binding_manager = BindingManager(settings.bindings_path)
@@ -291,6 +333,10 @@ async def lifespan(app: FastAPI):
         logger.info("Hand gesture recognition enabled")
     except Exception as e:
         logger.warning(f"Hand gesture recognition disabled: {e}")
+    gesture_runtime = HandGestureRuntime(
+        hand_extractor,
+        gesture_classifier,
+    )
 
     # Load SOP rules into rule engine
     _load_sop_rules(sop_manager, rule_engine)
@@ -391,9 +437,11 @@ async def lifespan(app: FastAPI):
         temporal_prediction = TemporalPrediction(False, None, 0.0, -1, [])
         try:
             frame = _frame_for_camera(camera_id)
-            if frame is not None and hand_extractor._landmarker is not None:
-                hand_features = hand_extractor.extract(frame)
-                gesture_results = gesture_classifier.classify_both_hands(hand_features)
+            if frame is not None:
+                hand_features, gesture_results = gesture_runtime.process(
+                    frame,
+                    camera_id,
+                )
         except Exception as e:
             logger.debug(f"Gesture classification error: {e}")
 
@@ -447,9 +495,14 @@ async def lifespan(app: FastAPI):
                             "temporal_confidence": temporal_prediction.confidence,
                         })
 
+            state_changes = state_machine.process_frame(
+                camera_id,
+                sop_id,
+                events,
+            )
             for event in events:
                 event.camera_id = camera_id
-                state_changed = state_machine.process_event(event)
+                state_changed = state_changes.get(event.step_id, False)
                 alert = alert_manager.process_event(event)
                 metrics.record_event(camera_id, event.status)
 
@@ -471,9 +524,8 @@ async def lifespan(app: FastAPI):
                                 camera_id=camera_id,
                             )
 
-                # Persist to DB
-                _save_record(event, screenshot_path)
-
+                outbox_messages = []
+                external_payload = None
                 if state_changed:
                     external_payload = event.to_dict()
                     external_payload["state_changed"] = True
@@ -486,9 +538,11 @@ async def lifespan(app: FastAPI):
                         external_payload["step_status"] = (
                             step_status.value if step_status else None
                         )
-                    event_dispatcher.emit("sop_event", external_payload)
+                    outbox_messages.append(
+                        ("sop_event", external_payload)
+                    )
                 if alert:
-                    event_dispatcher.emit("alert", {
+                    outbox_messages.append(("alert", {
                         "alert_id": alert.alert_id,
                         "level": alert.level,
                         "camera_id": alert.camera_id,
@@ -497,7 +551,13 @@ async def lifespan(app: FastAPI):
                         "step_name": alert.step_name,
                         "message": alert.message,
                         "timestamp": alert.timestamp.isoformat(),
-                    })
+                    }))
+
+                _save_record(
+                    event,
+                    screenshot_path,
+                    outbox_messages=outbox_messages,
+                )
 
                 if state_changed:
                     _broadcast("sop_event", event.to_dict())
@@ -546,6 +606,8 @@ async def lifespan(app: FastAPI):
             lambda cam_id, result: on_detection(cam_id, result)
         )
         results = multi_camera.start()
+        for engine in multi_camera.get_engines():
+            model_manager.register_engine(engine)
         for cam_id, ok in results.items():
             if ok:
                 logger.info(f"Multi-camera: /dev/video{cam_id} active")
@@ -561,6 +623,7 @@ async def lifespan(app: FastAPI):
         camera_ok = camera.start()
         if camera_ok:
             inference_engine.start()
+            model_manager.register_engine(inference_engine)
             active_camera_ids = ["default"]
         else:
             logger.warning("Camera not available - running in API-only mode")
@@ -572,10 +635,12 @@ async def lifespan(app: FastAPI):
         active_camera_ids,
         bindings=binding_manager.list_bindings(),
     )
+    gesture_runtime.retain_cameras(set(active_camera_ids))
 
     # Start heartbeat + timeout supervision background tasks
     global _heartbeat_task, _timeout_task
     _heartbeat_task = asyncio.create_task(heartbeat_loop())
+    start_broadcast_worker(settings.websocket_broadcast_queue_size)
     _timeout_task = asyncio.create_task(
         timeout_loop(settings.timeout_check_interval)
     )
@@ -588,14 +653,19 @@ async def lifespan(app: FastAPI):
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
+    await stop_broadcast_worker()
     _heartbeat_task = None
     _timeout_task = None
+    if outbox_worker is not None:
+        outbox_worker.stop(timeout=settings.event_shutdown_flush_seconds)
     if multi_camera:
-        multi_camera.stop()
+        if not multi_camera.stop():
+            logger.error("One or more camera capture threads did not stop")
     if inference_engine:
         inference_engine.stop()
     if camera:
-        camera.stop()
+        if not camera.stop():
+            logger.error("Camera capture thread did not stop")
     event_dispatcher.stop(
         flush_timeout=settings.event_shutdown_flush_seconds,
     )
@@ -677,14 +747,31 @@ async def health():
     )
     uptime = max(snapshot["uptime_seconds"], 0.001)
     inference_count = snapshot["totals"]["inference_count"]
+    detectors = (
+        multi_camera.get_detectors()
+        if multi_camera
+        else (
+            [inference_engine.detector]
+            if inference_engine and inference_engine.is_running
+            else []
+        )
+    )
+    inference_health = build_inference_health(
+        detectors,
+        settings,
+        camera_enabled=settings.camera_enabled,
+        inference_running=inference_running,
+    )
     return {
-        "status": "ok",
+        "status": inference_health["status"],
         "camera": camera_count > 0,
         "camera_count": camera_count,
         "inference": inference_running,
+        "inference_health": inference_health,
         "inference_fps": round(inference_count / uptime, 3),
         "metrics": snapshot,
         "integrations": event_dispatcher.status(),
+        "outbox": outbox_worker.status() if outbox_worker else {},
         "dead_letters": (
             dead_letter_store.stats()
             if dead_letter_store is not None

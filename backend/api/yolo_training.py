@@ -1,25 +1,34 @@
 """YOLO model training API: upload dataset, train, download model."""
 
+import asyncio
+import hashlib
 import json
 import logging
 import os
 import re
 import shutil
+import stat
 import threading
 import time
+import urllib.request
 import zipfile
 from pathlib import Path
+from urllib.parse import urlparse
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field, field_validator
 
 from backend.api.auth import enforce_access
+from backend.config import settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/training/yolo", tags=["YOLO Training"], dependencies=[Depends(enforce_access)])
 
 # Training state (thread-safe via lock)
 _train_lock = threading.Lock()
+_model_manager = None
 _train_state = {
     "status": "idle",  # idle | downloading | training | completed | stopped | error
     "current_epoch": 0,
@@ -35,7 +44,13 @@ _train_state = {
     "_last_progress_time": None,  # timestamp of last epoch / log activity
     "_start_time": None,
     "_warnings": [],       # stall / issue hints for the frontend
+    "_uploading": False,
 }
+
+
+def set_model_manager(manager) -> None:
+    global _model_manager
+    _model_manager = manager
 
 # Base directories
 BASE_DIR = Path(__file__).parent.parent.parent
@@ -53,6 +68,50 @@ else:
     # Use WSL2 native tmpfs — fast and no NTFS issues
     MODELS_DIR = Path(_tmp.gettempdir()) / "sop_trained_models"
 MODELS_DIR.mkdir(parents=True, exist_ok=True)
+MODEL_REGISTRY_PATH = Path(settings.model_registry_path)
+
+_PRESET_RELEASE_BASE = (
+    "https://github.com/ultralytics/assets/releases/download/v8.4.0"
+)
+PRESET_TRAINING_MODELS = {
+    "yolo26n.pt": {
+        "url": f"{_PRESET_RELEASE_BASE}/yolo26n.pt",
+        "sha256": "9b09cc8bf347f0fc8a5f7657480587f25db09b34bf33b0652110fb03a8ad4fef",
+    },
+    "yolo26s.pt": {
+        "url": f"{_PRESET_RELEASE_BASE}/yolo26s.pt",
+        "sha256": "646f8bc3fe0a656803d95c294f7852321748cb29d13466a1af8862e2db384a1b",
+    },
+    "yolo26m.pt": {
+        "url": f"{_PRESET_RELEASE_BASE}/yolo26m.pt",
+        "sha256": "401cea9ab23ad19246ff7744859816bc599f350e93c9dd30367b6f0a0745d0b7",
+    },
+    "yolov8n.pt": {
+        "url": f"{_PRESET_RELEASE_BASE}/yolov8n.pt",
+        "sha256": "f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36",
+    },
+    "yolov8s.pt": {
+        "url": f"{_PRESET_RELEASE_BASE}/yolov8s.pt",
+        "sha256": "1f47a78bf100391c2a140b7ac73a1caae18c32779be7d310658112f7ac9aa78a",
+    },
+    "yolov8m.pt": {
+        "url": f"{_PRESET_RELEASE_BASE}/yolov8m.pt",
+        "sha256": "5d4a90cdc7a21786cc59cd19778e9eafff836df9e2da32524737c7ee6efe4fe5",
+    },
+}
+BLOCKED_ARCHIVE_SUFFIXES = frozenset({
+    ".pt",
+    ".pth",
+    ".pkl",
+    ".pickle",
+    ".onnx",
+    ".engine",
+    ".rknn",
+    ".bin",
+    ".joblib",
+})
+TRAINING_ACTIVE_STATUSES = frozenset({"downloading", "training", "stopping"})
+_UPLOAD_CHUNK_SIZE = 1024 * 1024
 
 # China mirror for Ultralytics models
 CHINA_MIRROR = "https://pypi.tuna.tsinghua.edu.cn"
@@ -74,46 +133,307 @@ def _stop_requested():
 _DATASET_NAME_RE = re.compile(r'^[a-zA-Z0-9_-]+$')
 
 
+class TrainingStartRequest(BaseModel):
+    """Validated training start parameters."""
+
+    model: str = "yolo26n.pt"
+    dataset_name: str | None = None
+    epochs: int = Field(default=50, ge=1, le=10000)
+    batch: int = Field(default=16, ge=1, le=1024)
+    imgsz: int = Field(default=640, ge=64, le=4096)
+    lr: float = Field(default=0.01, gt=0, le=1)
+    device: str = "cpu"
+
+    @field_validator("device")
+    @classmethod
+    def validate_device(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value == "cpu" or re.fullmatch(r"\d+", value):
+            return value
+        raise ValueError("device must be 'cpu' or a non-negative GPU index")
+
+
+def resolve_training_output_dir(
+    dataset_name: str,
+    *,
+    timestamp: int | None = None,
+) -> Path:
+    """Derive a safe output directory beneath the service model root."""
+    safe_name = re.sub(
+        r"[^a-zA-Z0-9_-]",
+        "_",
+        Path(dataset_name).name,
+    )[:64] or "dataset"
+    root = MODELS_DIR.resolve()
+    candidate = (
+        root / f"{safe_name}_{int(time.time()) if timestamp is None else timestamp}"
+    ).resolve()
+    if not candidate.is_relative_to(root):
+        raise ValueError("Training output path escapes the model directory")
+    return candidate
+
+
+def resolve_training_model(model_name: str) -> str:
+    """Resolve a preset model or a path registered as service-owned."""
+    if not isinstance(model_name, str):
+        raise ValueError("Training model must be a string")
+    raw = model_name.strip()
+    if not raw:
+        raise ValueError("Training model is required")
+    if raw in PRESET_TRAINING_MODELS:
+        return raw
+
+    parsed = urlparse(raw)
+    if parsed.scheme or parsed.netloc:
+        raise ValueError("URLs are not allowed as training models")
+    if raw.startswith(("/", "\\")) or ".." in Path(raw).parts or "..\\" in raw:
+        raise ValueError("Absolute and parent-relative model paths are forbidden")
+
+    candidate_name = Path(raw)
+    if candidate_name.name != raw or candidate_name.suffix.lower() != ".pt":
+        raise ValueError("Only registered .pt models under the model registry are allowed")
+
+    registry = _read_model_registry()
+    entry = registry.get(raw)
+    if not isinstance(entry, dict):
+        raise ValueError("Training model is not registered")
+
+    relative_path = str(entry.get("path") or raw)
+    relative = Path(relative_path)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError("Model registry path is unsafe")
+
+    trusted_root = MODELS_DIR.resolve()
+    candidate = (trusted_root / relative).resolve()
+    if not candidate.is_relative_to(trusted_root):
+        raise ValueError("Training model escapes the service model directory")
+    if not candidate.is_file():
+        raise ValueError("Registered training model does not exist")
+
+    expected_hash = str(entry.get("sha256") or "").lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
+        raise ValueError("Registered training model is missing a valid SHA-256")
+    actual_hash = _sha256_file(candidate)
+    if actual_hash != expected_hash:
+        raise ValueError("Registered training model failed integrity validation")
+    return str(candidate)
+
+
+def _read_model_registry() -> dict:
+    if not MODEL_REGISTRY_PATH.exists():
+        return {}
+    try:
+        data = json.loads(MODEL_REGISTRY_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError) as exc:
+        raise ValueError("Model registry is unreadable") from exc
+    models = data.get("models", data)
+    if not isinstance(models, dict):
+        raise ValueError("Model registry format is invalid")
+    return models
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(_UPLOAD_CHUNK_SIZE), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+async def _save_upload_limited(file: UploadFile, destination: Path) -> int:
+    total = 0
+    limit = max(int(settings.training_upload_max_bytes), 1)
+    with destination.open("wb") as handle:
+        while True:
+            chunk = await file.read(_UPLOAD_CHUNK_SIZE)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > limit:
+                raise HTTPException(
+                    status_code=413,
+                    detail="Uploaded dataset ZIP is too large",
+                )
+            handle.write(chunk)
+    return total
+
+
+def _validate_zip_member(info: zipfile.ZipInfo, dataset_dir: Path) -> int:
+    normalized = info.filename.replace("\\", "/")
+    pure = Path(normalized)
+    if (
+        normalized.startswith("/")
+        or (len(normalized) > 1 and normalized[1] == ":")
+        or ".." in pure.parts
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail=f"ZIP contains unsafe path: {info.filename}",
+        )
+
+    member_path = (dataset_dir / normalized).resolve()
+    if not member_path.is_relative_to(dataset_dir.resolve()):
+        raise HTTPException(
+            status_code=400,
+            detail=f"ZIP contains unsafe path: {info.filename}",
+        )
+
+    mode = info.external_attr >> 16
+    if stat.S_ISLNK(mode):
+        raise HTTPException(
+            status_code=400,
+            detail=f"ZIP contains a symlink: {info.filename}",
+        )
+    if info.flag_bits & 0x1:
+        raise HTTPException(status_code=400, detail="Encrypted ZIPs are not supported")
+    if Path(normalized).suffix.lower() in BLOCKED_ARCHIVE_SUFFIXES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"ZIP contains a forbidden model file: {info.filename}",
+        )
+    return max(int(info.file_size), 0)
+
+
+def _extract_zip_safely(zip_path: Path, staging_dir: Path) -> int:
+    try:
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            members = zf.infolist()
+            if len(members) > int(settings.training_zip_max_members):
+                raise HTTPException(
+                    status_code=400,
+                    detail="ZIP contains too many members",
+                )
+
+            total_uncompressed = 0
+            for info in members:
+                size = _validate_zip_member(info, staging_dir)
+                total_uncompressed += size
+                if (
+                    total_uncompressed
+                    > int(settings.training_zip_max_uncompressed_bytes)
+                ):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="ZIP uncompressed size exceeds the configured limit",
+                    )
+                compressed = max(int(info.compress_size), 1)
+                ratio = size / compressed
+                if (
+                    size > 1024 * 1024
+                    and ratio > float(settings.training_zip_max_compression_ratio)
+                ):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="ZIP compression ratio exceeds the configured limit",
+                    )
+
+            free_bytes = shutil.disk_usage(staging_dir.parent).free
+            required = (
+                total_uncompressed
+                + int(settings.training_min_free_bytes)
+            )
+            if free_bytes < required:
+                raise HTTPException(
+                    status_code=507,
+                    detail="Insufficient disk space for dataset extraction",
+                )
+            zf.extractall(staging_dir)
+            return total_uncompressed
+    except zipfile.BadZipFile as exc:
+        raise HTTPException(status_code=400, detail="Invalid ZIP file") from exc
+
+
+def _commit_staged_dataset(staging_dir: Path, dataset_dir: Path) -> None:
+    backup_dir = dataset_dir.with_name(
+        f".{dataset_dir.name}.{uuid4().hex}.backup"
+    )
+    had_existing = dataset_dir.exists()
+    if had_existing:
+        dataset_dir.replace(backup_dir)
+    try:
+        staging_dir.replace(dataset_dir)
+    except Exception:
+        if had_existing and backup_dir.exists() and not dataset_dir.exists():
+            backup_dir.replace(dataset_dir)
+        raise
+    if backup_dir.exists():
+        shutil.rmtree(backup_dir, ignore_errors=True)
+
+
 @router.post("/dataset/upload")
 async def upload_dataset(
     file: UploadFile = File(...),
     dataset_name: str = Form("sop_dataset"),
 ):
+    with _train_lock:
+        if (
+            _train_state["status"] in TRAINING_ACTIVE_STATUSES
+            or _train_state.get("_uploading", False)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Training runtime is busy",
+            )
+        _train_state["_uploading"] = True
+    try:
+        return await _store_dataset(file, dataset_name)
+    finally:
+        with _train_lock:
+            _train_state["_uploading"] = False
+
+
+async def _store_dataset(file: UploadFile, dataset_name: str):
     """Upload a YOLO-format dataset as ZIP file."""
     if not _DATASET_NAME_RE.match(dataset_name):
         raise HTTPException(status_code=400, detail="Invalid dataset name")
 
+    DATASETS_DIR.mkdir(parents=True, exist_ok=True)
     dataset_dir = (DATASETS_DIR / dataset_name).resolve()
     if not dataset_dir.is_relative_to(DATASETS_DIR.resolve()):
         raise HTTPException(status_code=400, detail="Invalid dataset name")
-    if dataset_dir.exists():
-        shutil.rmtree(dataset_dir)
 
-    # Save and extract ZIP
     zip_path = DATASETS_DIR / f"{dataset_name}.zip"
-    content = await file.read()
-    with open(zip_path, "wb") as f:
-        f.write(content)
-
+    staging_dir = DATASETS_DIR / f".{dataset_name}.{uuid4().hex}.tmp"
     try:
-        with zipfile.ZipFile(zip_path, "r") as zf:
-            # Validate all member paths stay within dataset_dir (ZIP slip guard)
-            for member in zf.namelist():
-                member_path = (dataset_dir / member).resolve()
-                if not member_path.is_relative_to(dataset_dir.resolve()):
-                    raise HTTPException(status_code=400, detail=f"ZIP contains unsafe path: {member}")
-            zf.extractall(dataset_dir)
-        zip_path.unlink()  # Remove zip after extraction
-    except zipfile.BadZipFile:
-        raise HTTPException(status_code=400, detail="Invalid ZIP file")
+        await _save_upload_limited(file, zip_path)
+        staging_dir.mkdir(parents=False)
+        try:
+            await asyncio.wait_for(
+                asyncio.to_thread(
+                    _extract_zip_safely,
+                    zip_path,
+                    staging_dir,
+                ),
+                timeout=float(settings.training_zip_extract_timeout_seconds),
+            )
+        except TimeoutError as exc:
+            raise HTTPException(
+                status_code=408,
+                detail="Dataset extraction timed out",
+            ) from exc
 
-    # Validate dataset structure
+        images_dir = staging_dir / "images"
+        if not images_dir.exists():
+            for sub in staging_dir.iterdir():
+                if sub.is_dir() and (sub / "images").exists():
+                    images_dir = sub / "images"
+                    break
+        if not images_dir.exists():
+            raise HTTPException(
+                status_code=400,
+                detail="Dataset must contain an 'images/' directory",
+            )
+
+        _commit_staged_dataset(staging_dir, dataset_dir)
+    finally:
+        zip_path.unlink(missing_ok=True)
+        if staging_dir.exists():
+            shutil.rmtree(staging_dir, ignore_errors=True)
+
     images_dir = dataset_dir / "images"
     labels_dir = dataset_dir / "labels"
     data_yaml = dataset_dir / "data.yaml"
-
     if not images_dir.exists():
-        # Maybe images are in subdirectories
         for sub in dataset_dir.iterdir():
             if sub.is_dir() and (sub / "images").exists():
                 images_dir = sub / "images"
@@ -121,15 +441,9 @@ async def upload_dataset(
                 data_yaml = sub / "data.yaml"
                 break
 
-    if not images_dir.exists():
-        raise HTTPException(status_code=400, detail="Dataset must contain an 'images/' directory")
-
     if not data_yaml.exists():
-        # Auto-generate data.yaml with proper class detection
         names, needs_remap = _detect_classes(dataset_dir, labels_dir)
         is_segmentation = _detect_segmentation(labels_dir)
-
-        # Build YAML content with proper formatting
         names_str = ", ".join(f"'{n}'" for n in names)
         yaml_content = f"""# Auto-generated data.yaml
 path: {dataset_dir}
@@ -141,17 +455,28 @@ names: [{names_str}]
         if is_segmentation:
             yaml_content += "# Format: segmentation (polygon)\n"
         if needs_remap:
-            yaml_content += f"# WARNING: Label class IDs are not 0-indexed — will be remapped during training\n"
-        with open(data_yaml, "w") as f:
-            f.write(yaml_content)
+            yaml_content += (
+                "# WARNING: Label class IDs are not 0-indexed; "
+                "they will be remapped during training\n"
+            )
+        data_yaml.write_text(yaml_content, encoding="utf-8")
 
-    # Count images
-    image_count = sum(1 for _ in images_dir.rglob("*") if _.suffix.lower() in (".jpg", ".jpeg", ".png", ".bmp"))
+    image_count = sum(
+        1
+        for path in images_dir.rglob("*")
+        if path.suffix.lower() in (".jpg", ".jpeg", ".png", ".bmp")
+    )
 
     with _train_lock:
         _train_state["dataset_dir"] = str(dataset_dir)
+        _train_state["status"] = "idle"
 
-    return {"status": "ok", "dataset_name": dataset_name, "image_count": image_count, "path": str(dataset_dir)}
+    return {
+        "status": "ok",
+        "dataset_name": dataset_name,
+        "image_count": image_count,
+        "path": str(dataset_dir),
+    }
 
 
 def _load_classes_txt(dataset_dir: Path) -> list | None:
@@ -262,16 +587,83 @@ def _detect_segmentation(labels_dir: Path) -> bool:
     return False
 
 
+def _link_or_copy(source: str, destination: str) -> str:
+    try:
+        os.link(source, destination)
+        return destination
+    except OSError:
+        return shutil.copy2(source, destination)
+
+
+def _create_dataset_snapshot(dataset_dir: str | Path) -> Path:
+    source = Path(dataset_dir).resolve()
+    if not source.is_dir():
+        raise FileNotFoundError("Dataset directory does not exist")
+    snapshots = DATASETS_DIR / ".snapshots"
+    snapshots.mkdir(parents=True, exist_ok=True)
+    snapshot = snapshots / f"{source.name}-{uuid4().hex}"
+    shutil.copytree(
+        source,
+        snapshot,
+        copy_function=_link_or_copy,
+    )
+    return snapshot
+
+
+def _run_training_with_snapshot(
+    config: dict,
+    snapshot_dir: str,
+) -> None:
+    try:
+        _run_training(config, snapshot_dir)
+    finally:
+        shutil.rmtree(snapshot_dir, ignore_errors=True)
+
+
 @router.post("/start")
-async def start_training(config: dict):
+async def start_training(config: TrainingStartRequest):
     """Start YOLO model training."""
+    config = config.model_dump()
+    try:
+        resolved_model = resolve_training_model(
+            config.get("model", "yolo26n.pt")
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    config = dict(config)
+    config["model"] = resolved_model
+
     with _train_lock:
-        if _train_state["status"] == "training":
-            raise HTTPException(status_code=400, detail="Training already in progress")
+        if (
+            _train_state["status"] != "idle"
+            or _train_state.get("_uploading", False)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Training runtime is not idle",
+            )
 
         dataset_dir = _train_state.get("dataset_dir")
         if not dataset_dir or not Path(dataset_dir).exists():
             raise HTTPException(status_code=400, detail="No dataset uploaded")
+        server_dataset_name = Path(dataset_dir).resolve().name
+        if (
+            config.get("dataset_name") is not None
+            and config["dataset_name"] != server_dataset_name
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="dataset_name must match the uploaded dataset",
+            )
+        try:
+            output_dir = resolve_training_output_dir(
+                server_dataset_name,
+                timestamp=int(time.time()),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        config["dataset_name"] = server_dataset_name
+        config["output_dir"] = str(output_dir)
 
         # Reset state
         _train_state["status"] = "downloading"
@@ -285,9 +677,24 @@ async def start_training(config: dict):
         _train_state["_last_progress_time"] = time.time()
         _train_state["_start_time"] = time.time()
         _train_state["_warnings"] = []
+        try:
+            snapshot_dir = _create_dataset_snapshot(dataset_dir)
+        except Exception as exc:
+            _train_state["status"] = "error"
+            _train_state["_warnings"].append(
+                f"Snapshot failed: {exc}"
+            )
+            raise HTTPException(
+                status_code=500,
+                detail=f"Could not create training snapshot: {exc}",
+            ) from exc
 
     # Start training in background thread
-    thread = threading.Thread(target=_run_training, args=(config, dataset_dir), daemon=True)
+    thread = threading.Thread(
+        target=_run_training_with_snapshot,
+        args=(config, str(snapshot_dir)),
+        daemon=True,
+    )
     _train_state["_thread"] = thread
     thread.start()
 
@@ -454,7 +861,7 @@ def _run_training(config: dict, dataset_dir: str):
         model_path = _download_pretrained(model_name)
 
         _log(f"Loading model: {model_name}")
-        model = YOLO(model_path)
+        model = _load_yolo_model(model_path)
 
         _log(f"Dataset: {dataset_dir}")
         _log(f"Config: epochs={epochs}, batch={batch}, imgsz={imgsz}, lr={lr}, device={device}")
@@ -480,7 +887,9 @@ def _run_training(config: dict, dataset_dir: str):
         # Remap label class IDs if they're not 0-indexed contiguous
         _remap_labels_if_needed(Path(dataset_dir), data_yaml)
 
-        output_dir = MODELS_DIR / f"{dataset_name}_{int(time.time())}"
+        output_dir = Path(config["output_dir"]).resolve()
+        if not output_dir.is_relative_to(MODELS_DIR.resolve()):
+            raise ValueError("Training output path escapes the model directory")
         output_dir.mkdir(parents=True, exist_ok=True)
 
         with _train_lock:
@@ -614,26 +1023,68 @@ def _run_training(config: dict, dataset_dir: str):
 
 
 def _download_pretrained(model_name: str) -> str:
-    """Try to download pre-trained model from China mirror first, fallback to default."""
+    """Load a pinned preset from cache or the official release."""
+    resolved = resolve_training_model(model_name)
+    if Path(resolved).is_absolute():
+        return resolved
+    model_name = resolved
+    metadata = PRESET_TRAINING_MODELS.get(model_name)
+    if not metadata or not metadata.get("sha256"):
+        raise RuntimeError(
+            f"Preset {model_name} has no pinned SHA-256"
+        )
+    expected_hash = str(metadata["sha256"]).lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
+        raise RuntimeError(f"Preset {model_name} has an invalid SHA-256")
     model_path = BASE_DIR / "models" / model_name
     if model_path.exists():
+        actual_hash = _sha256_file(model_path)
+        if actual_hash != expected_hash:
+            model_path.unlink(missing_ok=True)
+            raise RuntimeError(
+                f"Preset {model_name} failed SHA-256 validation"
+            )
         return str(model_path)
 
     model_path.parent.mkdir(parents=True, exist_ok=True)
-
-    # Try China mirror first
-    china_url = f"https://ghfast.top/https://github.com/ultralytics/assets/releases/download/v8.4.0/{model_name}"
+    temporary_path = model_path.with_suffix(model_path.suffix + ".tmp")
     try:
-        _log(f"Downloading {model_name} from China mirror...")
-        import urllib.request
-        urllib.request.urlretrieve(china_url, str(model_path))
-        _log(f"Downloaded from China mirror: {model_name}")
+        _log(f"Downloading {model_name} from official release...")
+        urllib.request.urlretrieve(
+            str(metadata["url"]),
+            str(temporary_path),
+        )
+        actual_hash = _sha256_file(temporary_path)
+        if actual_hash != expected_hash:
+            raise RuntimeError(
+                f"Downloaded preset {model_name} failed SHA-256 validation"
+            )
+        temporary_path.replace(model_path)
+        _log(f"Downloaded official preset: {model_name}")
         return str(model_path)
-    except Exception as e:
-        _log(f"China mirror failed ({e}), using default Ultralytics download...")
+    except Exception as exc:
+        temporary_path.unlink(missing_ok=True)
+        if isinstance(exc, RuntimeError):
+            raise
+        raise RuntimeError(
+            f"Failed to download pinned preset {model_name}: {exc}"
+        ) from exc
 
-    # Fallback: let ultralytics handle it
-    return model_name
+
+def _load_yolo_model(model_path: str):
+    """Single guarded entrypoint for training model deserialization."""
+    path = Path(model_path)
+    metadata = PRESET_TRAINING_MODELS.get(path.name)
+    if metadata:
+        expected_hash = str(metadata.get("sha256") or "").lower()
+        actual_hash = _sha256_file(path)
+        if actual_hash != expected_hash:
+            raise RuntimeError(
+                f"Preset {path.name} failed SHA-256 validation"
+            )
+    from ultralytics import YOLO
+
+    return YOLO(str(path))
 
 
 @router.get("/gpu-info")
@@ -729,9 +1180,12 @@ async def use_trained_model():
     if not path or not Path(path).exists():
         raise HTTPException(status_code=404, detail="No trained model available")
 
-    # Update global detector
-    from backend.api.labeling import _detector
-    if _detector is not None:
-        _detector.load_model(path)
-
-    return {"status": "ok", "model_path": path}
+    if _model_manager is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Model manager not initialized",
+        )
+    try:
+        return _model_manager.switch_model(path)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc

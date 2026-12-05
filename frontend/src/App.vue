@@ -1,7 +1,7 @@
 <template>
   <div class="min-h-screen bg-gray-50">
     <!-- Navigation -->
-    <nav v-if="auth.isLoggedIn" class="bg-white shadow-sm border-b">
+    <nav v-if="auth.isLoggedIn && !auth.mustChangePassword" class="bg-white shadow-sm border-b">
       <div class="max-w-7xl mx-auto px-4">
         <div class="flex items-center justify-between h-14">
           <div class="flex items-center space-x-4">

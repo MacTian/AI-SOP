@@ -24,7 +24,7 @@
     </div>
     <div class="relative bg-black aspect-video flex items-center justify-center">
       <img
-        v-if="streaming"
+        v-if="streaming && streamUrl"
         ref="videoEl"
         :src="streamUrl"
         class="w-full h-full object-contain"
@@ -46,24 +46,23 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import http from '../api/http'
-import { useAuthStore } from '../stores/auth'
+import { issueMediaTicket } from '../api/media'
 
-const auth = useAuthStore()
 const cameras = ref([])
 const selectedCamera = ref('')
 const streaming = ref(true)
 const connectionError = ref(false)
 const fps = ref(0)
 const videoEl = ref(null)
+const streamTicket = ref('')
 
 const streamUrl = computed(() => {
-  const tokenQuery = auth.token
-    ? `?token=${encodeURIComponent(auth.token)}`
-    : ''
+  if (!streamTicket.value) return ''
+  const ticketQuery = `?ticket=${encodeURIComponent(streamTicket.value)}`
   if (selectedCamera.value) {
-    return `/video/stream/${encodeURIComponent(selectedCamera.value)}${tokenQuery}`
+    return `/video/stream/${encodeURIComponent(selectedCamera.value)}${ticketQuery}`
   }
-  return `/video/stream${tokenQuery}`
+  return `/video/stream${ticketQuery}`
 })
 
 let frameCount = 0
@@ -76,18 +75,33 @@ async function loadCameras() {
     if (cameras.value.length > 0 && !selectedCamera.value) {
       selectedCamera.value = cameras.value[0].id
     }
+    await refreshStreamTicket()
   } catch {
     cameras.value = []
+  }
+}
+
+async function refreshStreamTicket() {
+  try {
+    streamTicket.value = await issueMediaTicket(
+      'video_stream',
+      selectedCamera.value || 'default',
+    )
+  } catch {
+    streamTicket.value = ''
+    connectionError.value = true
   }
 }
 
 function toggleStream() {
   streaming.value = !streaming.value
   connectionError.value = false
+  if (streaming.value) refreshStreamTicket()
 }
 
 function onError() {
   connectionError.value = true
+  refreshStreamTicket()
 }
 
 function onFrame() {
@@ -104,6 +118,7 @@ function onFrame() {
 watch(selectedCamera, () => {
   frameCount = 0
   fps.value = 0
+  refreshStreamTicket()
 })
 
 onMounted(loadCameras)

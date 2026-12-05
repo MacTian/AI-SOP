@@ -85,16 +85,20 @@ class MultiCameraManager:
 
         return results
 
-    def stop(self):
+    def stop(self) -> bool:
         """Stop all cameras and engines."""
         for camera_id, engine in self._engines.items():
             engine.stop()
+        stopped = True
         for camera_id, camera in self._cameras.items():
-            camera.stop()
+            if not camera.stop():
+                stopped = False
+                logger.error("Camera %s did not stop cleanly", camera_id)
         self._engines.clear()
         self._cameras.clear()
         self._sources.clear()
         logger.info("All cameras stopped")
+        return stopped
 
     def get_camera(self, camera_id: str) -> CameraCapture | None:
         """Get camera instance by device ID."""
@@ -107,6 +111,18 @@ class MultiCameraManager:
     def get_active_cameras(self) -> list[str]:
         """Return list of active camera IDs."""
         return list(self._cameras)
+
+    def get_detectors(self) -> list:
+        """Return live detector instances for health and model switching."""
+        return [
+            engine.detector
+            for engine in self._engines.values()
+            if engine.detector is not None
+        ]
+
+    def get_engines(self) -> list[InferenceEngine]:
+        """Return live inference engines for model switching."""
+        return list(self._engines.values())
 
     def get_camera_descriptors(self) -> list[dict]:
         """Return active camera IDs with display-safe source labels."""

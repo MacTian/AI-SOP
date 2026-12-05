@@ -89,9 +89,12 @@ def test_detector_strict_mode_raises_when_backend_unavailable(monkeypatch):
         detector.load_model()
 
 
-def test_detector_non_strict_falls_back_to_mock(monkeypatch):
+def test_detector_explicit_mock_falls_back(monkeypatch):
     _block_ultralytics(monkeypatch)
-    detector = Detector(config=_torch_config(inference_strict=False))
+    detector = Detector(config=_torch_config(
+        inference_strict=False,
+        allow_mock_inference=True,
+    ))
     detector.load_model()
 
     assert detector.is_mock is True

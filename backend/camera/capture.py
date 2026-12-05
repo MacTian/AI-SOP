@@ -56,6 +56,8 @@ class CameraCapture:
         self._thread: threading.Thread | None = None
         self._reconnecting = False
         self._stop_event = threading.Event()
+        self._opened_event = threading.Event()
+        self._last_stop_error: str | None = None
 
     def start(self) -> bool:
         """Open camera and start capture thread."""
@@ -70,27 +72,45 @@ class CameraCapture:
             return True
 
         self._stop_event.clear()
-        self._cap = self._open_capture()
-        if not self._cap.isOpened():
-            logger.error(f"Cannot open camera source {self.source.label}")
-            return False
-
+        self._opened_event.clear()
         self._running = True
         self._thread = threading.Thread(target=self._capture_loop, daemon=True)
         self._thread.start()
+        if not self._opened_event.wait(
+            timeout=max(float(settings.camera_start_timeout_seconds), 0.1)
+        ):
+            self._last_stop_error = (
+                f"Timed out opening camera {self.source.label}"
+            )
+            self._running = False
+            self._stop_event.set()
+            logger.error(self._last_stop_error)
+            return False
+        if not self._running or self._cap is None or not self._cap.isOpened():
+            logger.error(f"Cannot open camera source {self.source.label}")
+            return False
         logger.info(f"Camera capture started on {self.source.label}")
         return True
 
-    def stop(self):
+    def stop(self) -> bool:
         """Stop capture thread and release camera."""
         self._running = False
         self._stop_event.set()
-        if self._thread:
-            self._thread.join(timeout=3.0)
-        if self._cap:
-            self._cap.release()
-            self._cap = None
+        if self._thread and self._thread.is_alive():
+            self._thread.join(
+                timeout=max(float(settings.camera_stop_wait_seconds), 0.0)
+            )
+        if self._thread and self._thread.is_alive():
+            self._last_stop_error = (
+                f"Capture thread for {self.source.label} did not stop within "
+                f"{settings.camera_stop_wait_seconds}s"
+            )
+            logger.error(self._last_stop_error)
+            return False
+        self._thread = None
+        self._last_stop_error = None
         logger.info("Camera capture stopped")
+        return True
 
     def get_frame(self) -> np.ndarray | None:
         """Return the most recent captured frame (thread-safe copy)."""
@@ -181,24 +201,47 @@ class CameraCapture:
             settings.camera_read_failures_before_reconnect,
             1,
         )
-        while self._running:
-            ret, frame = self._cap.read()
-            if not ret:
-                fail_count += 1
-                if fail_count == max_fails:
-                    logger.error(
-                        f"Camera failed {fail_count} consecutive reads"
-                    )
-                    if not self._reconnect():
-                        self._running = False
-                        break
-                    fail_count = 0
-                elif fail_count % 5 == 0:
-                    logger.warning(f"Camera read failed {fail_count} times...")
-                time.sleep(0.1)
-                continue
-            fail_count = 0  # Reset on success
-            with self._lock:
-                self._frame = frame
-            metrics.record_frame(self.source.label)
-            time.sleep(interval)
+        try:
+            self._cap = self._open_capture()
+            if not self._cap.isOpened():
+                return
+            self._opened_event.set()
+
+            while self._running:
+                capture = self._cap
+                if capture is None:
+                    break
+                ret, frame = capture.read()
+                if not ret:
+                    fail_count += 1
+                    if fail_count == max_fails:
+                        logger.error(
+                            f"Camera failed {fail_count} consecutive reads"
+                        )
+                        if not self._reconnect():
+                            self._running = False
+                            break
+                        fail_count = 0
+                    elif fail_count % 5 == 0:
+                        logger.warning(
+                            f"Camera read failed {fail_count} times..."
+                        )
+                    time.sleep(0.1)
+                    continue
+                fail_count = 0
+                with self._lock:
+                    self._frame = frame
+                metrics.record_frame(self.source.label)
+                time.sleep(interval)
+        except Exception:
+            logger.exception(
+                "Camera capture loop failed for %s",
+                self.source.label,
+            )
+        finally:
+            self._opened_event.set()
+            if self._cap is not None:
+                self._cap.release()
+                self._cap = None
+            self._running = False
+            self._reconnecting = False

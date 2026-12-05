@@ -6,6 +6,7 @@ import hmac
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.api.auth import (
@@ -168,21 +169,7 @@ def record_ack(
     )
 
     if existing is not None:
-        if request.status == "acked" and existing.status != "acked":
-            existing.status = "acked"
-            existing.acked_at = datetime.now(timezone.utc)
-            if request.detail:
-                existing.detail = request.detail
-            record_audit(
-                db,
-                actor=actor,
-                action="integration.ack",
-                target=request.event_id,
-                after=_ack_dict(existing),
-            )
-            db.commit()
-            db.refresh(existing)
-        return _ack_dict(existing)
+        return _merge_existing_ack(db, existing, request, actor)
 
     acked_at = (
         datetime.now(timezone.utc) if request.status == "acked" else None
@@ -195,7 +182,21 @@ def record_ack(
         acked_at=acked_at,
     )
     db.add(ack)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        existing = (
+            db.query(IntegrationAck)
+            .filter(IntegrationAck.event_id == request.event_id)
+            .first()
+        )
+        if existing is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Concurrent acknowledgement conflict",
+            )
+        return _merge_existing_ack(db, existing, request, actor)
     record_audit(
         db,
         actor=actor,
@@ -206,6 +207,25 @@ def record_ack(
     db.commit()
     db.refresh(ack)
     return _ack_dict(ack)
+
+
+def _merge_existing_ack(db, existing, request, actor):
+    """Apply an idempotent ack update to an existing row."""
+    if request.status == "acked" and existing.status != "acked":
+        existing.status = "acked"
+        existing.acked_at = datetime.now(timezone.utc)
+        if request.detail:
+            existing.detail = request.detail
+        record_audit(
+            db,
+            actor=actor,
+            action="integration.ack",
+            target=request.event_id,
+            after=_ack_dict(existing),
+        )
+        db.commit()
+        db.refresh(existing)
+    return _ack_dict(existing)
 
 
 @router.get("/acks", dependencies=[Depends(enforce_access)])

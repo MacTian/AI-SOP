@@ -43,7 +43,7 @@ async function handleLogin() {
   loading.value = true
   try {
     await auth.login(username.value, password.value)
-    router.push('/')
+    router.push(auth.mustChangePassword ? '/change-password' : '/')
   } catch (e) {
     error.value = e.response?.data?.detail || 'Login failed'
   } finally {

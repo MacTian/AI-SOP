@@ -4,6 +4,71 @@
 
 ### Fixed
 
+- Detect unparseable administrator bcrypt hashes in `0007` migrations and
+  startup checks, disable the affected account, and require explicit recovery
+  through `SOP_ADMIN_RECOVERY_PASSWORD` before the application can boot
+  without a usable administrator.
+- Disable legacy `admin` accounts whose hash still matches `admin123` in new
+  `0006` migrations and PostgreSQL startup, requiring an explicit
+  `SOP_ADMIN_RECOVERY_PASSWORD` recovery path.
+- Reject invalid SOP `max_total_duration` values at request validation instead
+  of raising a 500 during endpoint construction.
+- Enforce SOP rule and timing business bounds, and validate API-created steps
+  directly through the full Pydantic schema instead of saving invalid values.
+- Persist PLC write failures as unresolved Bridge notifications, retry them
+  through the normal tick/state-store path, and suppress duplicate failed
+  records after restart.
+- Pin every downloadable training preset to the official Ultralytics release
+  URL and SHA-256, validating cache hits, downloads, and the final loader path.
+- Validate YOLO training start parameters with a Pydantic schema, derive the
+  output directory only from the server-side dataset name, and reject path
+  escapes and unsafe ranges.
+- Persist a per-user `token_version`, include it in JWTs, and increment it on
+  self-service or administrative password changes so previously issued tokens
+  are revoked immediately.
+- Force legacy `admin` accounts upgraded from older databases to change
+  password once via the new `0005` security migration.
+- Install the MediaPipe EGL/GLES runtime libraries and stop logging hand
+  gesture recognition as enabled when model initialization actually fails.
+- Update reachable frontend advisory paths by upgrading Axios, Vue, and
+  PostCSS without force-upgrading the unreachable ECharts major.
+- Require PostgreSQL startup to match the single Alembic head instead of
+  creating unversioned tables, and make concurrent integration ACK upserts
+  idempotent under PostgreSQL.
+- Persist bridge pending writes and completed event IDs in SQLite, resume
+  deadlines after restart, serialize MQTT callback/tick access, and use a
+  stable MQTT client ID with a persistent session.
+- Persist SOP records and external messages in the same transaction, deliver
+  them through a durable outbox with retry/dead states, and keep sink workers
+  alive when dead-letter storage fails.
+- Enforce single-flight training, reject active uploads, and train from an
+  isolated immutable dataset snapshot that is cleaned up after completion.
+- Route model activation through a unified ModelManager that preloads every
+  candidate, locks out in-flight detection, atomically switches all live
+  camera engines, and restores old detectors on failure.
+- Replace long-lived JWT query parameters on MJPEG and WebSocket transports
+  with short-lived, single-use, user/scope/resource-bound media tickets.
+- Replace sequential WebSocket sends with bounded per-client queues and writer
+  tasks, and use one bounded broadcast queue with explicit drop accounting.
+- Move VideoCapture creation, reads, reconnects, and release into the capture
+  thread; stop now reports timeout instead of releasing a capture during a
+  blocked read.
+- Default inference to strict mode, require an explicit
+  `SOP_ALLOW_MOCK_INFERENCE=true` opt-in for mock data, and expose backend,
+  provider, strict, mock, and degraded state through `/health`.
+- Preserve every `StepRule` field when creating SOPs through the API,
+  including gesture/action conditions and `confirm_frames`.
+- Scope gesture motion history by camera and serialize the shared MediaPipe
+  extractor so concurrent camera pipelines cannot contaminate each other's
+  gestures or rewrite temporal features.
+- Make `confirm_frames` require exactly N consecutive detection frames and
+  reset the current step's hit counter on every missed inference frame.
+- Stream dataset uploads with size limits, reject unsafe ZIP members and model
+  payloads, and resolve training checkpoints only through preset names or a
+  SHA-256-pinned service model registry.
+- Require `SOP_INITIAL_ADMIN_PASSWORD` for first production startup, restrict
+  `admin/admin123` to explicit demo mode, and force a password change before
+  any other authenticated API is available.
 - Serialize audit-chain appends, add a unique `prev_hash` index, and retry
   savepoint conflicts so concurrent requests cannot fork the hash chain.
 - Reject viewer JWTs on the integration ACK endpoint; only admin/operator

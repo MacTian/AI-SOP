@@ -130,6 +130,41 @@ def test_full_queue_drops_instead_of_blocking():
     assert dispatcher.status()["sinks"][0]["dropped"] == 1
 
 
+def test_dead_letter_store_failure_does_not_kill_sink_worker():
+    class BrokenStore:
+        def append(self, **_kwargs):
+            raise OSError("disk full")
+
+    class FailingThenRecordingSink:
+        name = "failing"
+
+        def __init__(self):
+            self.calls = 0
+
+        def emit(self, _event_type, _payload):
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("temporary")
+
+    sink = FailingThenRecordingSink()
+    dispatcher = EventDispatcher(
+        [sink],
+        max_attempts=1,
+        retry_base_seconds=0,
+        dead_letter_store=BrokenStore(),
+    )
+
+    assert dispatcher.emit("sop_event", {"n": 1})
+    time.sleep(0.1)
+    assert dispatcher.emit("sop_event", {"n": 2})
+    assert dispatcher.flush(timeout=1)
+
+    status = dispatcher.status()["sinks"][0]
+    assert sink.calls == 2
+    assert status["active"] == 0
+    assert status["dead_letter_store_failures"] == 1
+
+
 def test_webhook_sink_signs_request_body():
     captured = {}
 

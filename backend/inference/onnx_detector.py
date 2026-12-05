@@ -30,9 +30,11 @@ class OnnxDetector(BaseDetector):
         self.confidence_threshold = self._config.confidence_threshold
         self.input_size = (640, 640)  # (width, height)
         self._session = None
+        self.model_path: str | None = None
         self._input_name = "images"
         self._class_names: list[str] = []
         self._is_mock = True
+        self._degradation_reason: str | None = None
         self._session_factory = session_factory
 
     @property
@@ -41,35 +43,37 @@ class OnnxDetector(BaseDetector):
 
     def load_model(self, model_path: str | None = None):
         """Load the ONNX model. Strict mode raises instead of falling back."""
+        self._degradation_reason = None
         path = Path(model_path or self._default_model_path())
 
         if not path.exists():
             message = f"ONNX model not found: {path}"
-            if self._config.inference_strict:
+            if self._config.inference_strict or not self._allow_mock_fallback():
                 raise FileNotFoundError(message)
             logger.warning(f"{message}, using mock detector")
-            self._init_mock()
+            self._init_mock(message)
             return
 
         try:
             self._session = self._create_session(path)
         except ImportError as exc:
             message = f"onnxruntime is not available: {exc}"
-            if self._config.inference_strict:
+            if self._config.inference_strict or not self._allow_mock_fallback():
                 raise RuntimeError(message) from exc
             logger.warning(f"{message}, using mock detector")
-            self._init_mock()
+            self._init_mock(message)
             return
         except Exception as exc:
-            if self._config.inference_strict:
+            if self._config.inference_strict or not self._allow_mock_fallback():
                 raise RuntimeError(f"Failed to load ONNX model: {exc}") from exc
             logger.warning(f"Failed to load ONNX model: {exc}, using mock detector")
-            self._init_mock()
+            self._init_mock(f"ONNX load failed: {exc}")
             return
 
         self._check_provider()
         self._configure_input()
         self._class_names = self._load_class_names(path)
+        self.model_path = str(path)
         self._is_mock = False
         logger.info(
             f"ONNX model loaded: {len(self._class_names)} classes from {path} "
@@ -106,6 +110,7 @@ class OnnxDetector(BaseDetector):
         )
         if self._config.inference_strict:
             raise RuntimeError(message)
+        self._degradation_reason = message
         logger.warning(f"{message}, continuing with active provider")
 
     def _configure_input(self):
@@ -134,6 +139,7 @@ class OnnxDetector(BaseDetector):
             message = f"Class names file not found: {names_path}"
             if getattr(self._config, "inference_strict", False):
                 raise RuntimeError(message)
+            self._degradation_reason = message
             logger.warning(
                 f"{message}; falling back to numeric class names"
             )
@@ -149,6 +155,7 @@ class OnnxDetector(BaseDetector):
             message = f"Failed to read class names from {names_path}: {exc}"
             if getattr(self._config, "inference_strict", False):
                 raise RuntimeError(message) from exc
+            self._degradation_reason = message
             logger.warning(
                 f"{message}; falling back to numeric class names"
             )

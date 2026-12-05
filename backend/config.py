@@ -14,7 +14,8 @@ class Settings(BaseSettings):
     """Global application settings, loaded from env vars or .env file."""
 
     app_name: str = "AI SOP Monitor"
-    debug: bool = True
+    debug: bool = False
+    demo_mode: bool = False
 
     # Camera
     camera_enabled: bool = True
@@ -28,6 +29,8 @@ class Settings(BaseSettings):
     camera_read_failures_before_reconnect: int = 10
     camera_reconnect_initial_seconds: float = 1.0
     camera_reconnect_max_seconds: float = 30.0
+    camera_start_timeout_seconds: float = 15.0
+    camera_stop_wait_seconds: float = 12.0
 
     # Inference
     model_path: str = str(Path(__file__).parent.parent / "models" / "yolo26n.pt")
@@ -46,7 +49,17 @@ class Settings(BaseSettings):
     )
     inference_provider: str = "CPUExecutionProvider"
     inference_device: str = ""  # torch device, e.g. "cpu", "cuda:0"; blank = auto
-    inference_strict: bool = False  # fail instead of silently falling back to mock
+    inference_strict: bool = True
+    allow_mock_inference: bool = False
+    model_registry_path: str = str(
+        Path(__file__).parent.parent / "models" / "trusted_models.json"
+    )
+    training_upload_max_bytes: int = 512 * 1024 * 1024
+    training_zip_max_uncompressed_bytes: int = 8 * 1024 * 1024 * 1024
+    training_zip_max_members: int = 20000
+    training_zip_max_compression_ratio: float = 100.0
+    training_zip_extract_timeout_seconds: float = 300.0
+    training_min_free_bytes: int = 1024 * 1024 * 1024
     lstm_model_path: str = str(
         Path(__file__).parent / "inference" / "models" /
         "lstm_step_classifier.pt"
@@ -69,6 +82,9 @@ class Settings(BaseSettings):
     default_confirm_frames: int = 3  # consecutive hits needed to confirm step
     strict_order: bool = False  # reject events for non-current steps
     timeout_check_interval: float = 2.0  # seconds between timeout sweeps
+    websocket_queue_size: int = 64
+    websocket_send_timeout_seconds: float = 2.0
+    websocket_broadcast_queue_size: int = 1000
 
     # CORS
     cors_origins: list[str] = [
@@ -79,7 +95,10 @@ class Settings(BaseSettings):
     # Auth
     secret_key: str = "sop-monitor-secret-key-change-in-production"
     token_expire_minutes: int = 480  # 8 hours
-    default_admin_password: str = "admin123"
+    initial_admin_password: str = ""
+    admin_recovery_password: str = ""
+    password_min_length: int = 12
+    media_ticket_ttl_seconds: int = 30
 
     # External event integration
     webhook_url: str = ""
@@ -94,6 +113,7 @@ class Settings(BaseSettings):
     event_retry_base_seconds: float = 1.0
     event_retry_max_seconds: float = 30.0
     event_shutdown_flush_seconds: float = 5.0
+    outbox_poll_interval_seconds: float = 0.2
     dead_letter_path: str = str(
         Path(__file__).parent.parent / "dead_letters.jsonl"
     )

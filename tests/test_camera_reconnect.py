@@ -1,4 +1,6 @@
 from backend.camera.capture import CameraCapture
+import threading
+import time
 
 
 class FakeCapture:
@@ -60,3 +62,52 @@ def test_video_file_does_not_reconnect():
     camera._stop_event.clear()
 
     assert camera._reconnect() is False
+
+
+def test_stop_never_releases_capture_while_read_is_blocking(monkeypatch):
+    from backend.camera import capture
+
+    release_read = threading.Event()
+    read_started = threading.Event()
+
+    class BlockingCapture(FakeCapture):
+        def __init__(self):
+            super().__init__(True)
+            self.release_while_reading = False
+
+        def read(self):
+            read_started.set()
+            release_read.wait(timeout=5)
+            return False, None
+
+        def release(self):
+            self.release_while_reading = read_started.is_set()
+            super().release()
+
+    fake = BlockingCapture()
+    monkeypatch.setattr(capture.settings, "camera_enabled", True)
+    monkeypatch.setattr(
+        capture.settings,
+        "camera_stop_wait_seconds",
+        0.1,
+        raising=False,
+    )
+
+    camera = CameraCapture(device=0)
+    monkeypatch.setattr(camera, "_open_capture", lambda: fake)
+
+    assert camera.start() is True
+    assert read_started.wait(timeout=1)
+    started = time.monotonic()
+    assert camera.stop() is False
+    elapsed = time.monotonic() - started
+
+    assert elapsed < 1
+    assert fake.released is False
+    assert fake.release_while_reading is False
+    assert camera._thread.is_alive() is True
+
+    release_read.set()
+    camera._thread.join(timeout=1)
+    assert fake.released is True
+    assert camera._thread.is_alive() is False

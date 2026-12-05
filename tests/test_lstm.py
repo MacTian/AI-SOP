@@ -42,6 +42,16 @@ def test_hand_extractor_no_model():
     assert np.all(result == 0)
 
 
+def test_hand_extractor_load_failure_is_not_reported_as_enabled():
+    import pytest
+
+    extractor = HandExtractor(model_path="/nonexistent/hand.task")
+
+    with pytest.raises(RuntimeError, match="HandLandmarker"):
+        extractor.load_model()
+    assert extractor._landmarker is None
+
+
 # --- Feature Fusion ---
 
 def test_extract_yolo_features_empty():

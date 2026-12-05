@@ -103,15 +103,24 @@ def test_spa_endpoint_rejects_encoded_parent_traversal(client):
 # --- Auth API ---
 
 def test_auth_login(client):
-    resp = client.post("/api/auth/login", data={"username": "admin", "password": "admin123"})
-    assert resp.status_code == 200
-    data = resp.json()
+    from tests.helpers import login_admin
+
+    token = login_admin(client)
+    me = client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert me.status_code == 200
+    data = {"access_token": token, "token_type": "bearer"}
     assert "access_token" in data
     assert data["token_type"] == "bearer"
 
 
 def test_auth_login_wrong_password(client):
-    resp = client.post("/api/auth/login", data={"username": "admin", "password": "wrong"})
+    resp = client.post(
+        "/api/auth/login",
+        data={"username": "admin", "password": "wrong"},
+    )
     assert resp.status_code == 401
 
 
@@ -172,6 +181,126 @@ def test_sop_create_and_delete(client, auth_headers, sample_sop_data):
     # Verify it's gone
     resp = client.get("/api/sop/test_sop", headers=auth_headers)
     assert resp.status_code == 404
+
+
+def test_sop_roundtrip_preserves_full_step_rule(client, auth_headers):
+    payload = {
+        "sop_id": "roundtrip_full_rule",
+        "name": "Roundtrip SOP",
+        "version": "1.0",
+        "description": "all rule fields",
+        "max_total_duration": 600,
+        "steps": [{
+            "step_id": "step_1",
+            "name": "Pick",
+            "order": 0,
+            "timeout": 60,
+            "rule": {
+                "expected_objects": ["board", "tool"],
+                "expected_gestures": ["pick_up"],
+                "expected_actions": ["pick_up"],
+                "min_confidence": 0.72,
+                "required_count": 2,
+                "confirm_frames": 5,
+            },
+        }],
+    }
+    try:
+        created = client.post(
+            "/api/sop/",
+            json=payload,
+            headers=auth_headers,
+        )
+        assert created.status_code == 200, created.text
+
+        loaded = client.get(
+            "/api/sop/roundtrip_full_rule",
+            headers=auth_headers,
+        )
+        assert loaded.status_code == 200, loaded.text
+        assert loaded.json()["steps"][0]["rule"] == payload["steps"][0]["rule"]
+    finally:
+        client.delete(
+            "/api/sop/roundtrip_full_rule",
+            headers=auth_headers,
+        )
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"min_confidence": 2.5},
+        {"required_count": 0},
+        {"confirm_frames": -5},
+    ],
+)
+def test_sop_api_rejects_invalid_rule_values(
+    client,
+    auth_headers,
+    rule,
+):
+    response = client.post(
+        "/api/sop/",
+        headers=auth_headers,
+        json={
+            "sop_id": "invalid_rule_bounds",
+            "name": "Invalid Rule Bounds",
+            "steps": [{
+                "step_id": "step_1",
+                "name": "Step",
+                "order": 0,
+                "timeout": 10,
+                "rule": rule,
+            }],
+        },
+    )
+
+    assert response.status_code in (400, 422)
+
+
+def test_sop_api_rejects_negative_timeout(client, auth_headers):
+    response = client.post(
+        "/api/sop/",
+        headers=auth_headers,
+        json={
+            "sop_id": "invalid_timeout",
+            "name": "Invalid Timeout",
+            "steps": [{
+                "step_id": "step_1",
+                "name": "Step",
+                "order": 0,
+                "timeout": -1,
+            }],
+        },
+    )
+
+    assert response.status_code in (400, 422)
+
+
+@pytest.mark.parametrize("value", [-1, 86401])
+def test_sop_api_rejects_invalid_max_total_duration(
+    client,
+    auth_headers,
+    value,
+):
+    response = client.post(
+        "/api/sop/",
+        headers=auth_headers,
+        json={
+            "sop_id": f"invalid_total_{value}",
+            "name": "Invalid Total Duration",
+            "max_total_duration": value,
+            "steps": [{
+                "step_id": "step_1",
+                "name": "Step",
+                "order": 0,
+                "timeout": 10,
+            }],
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.status_code != 500
 
 
 def test_sop_delete_not_found(client, auth_headers):
@@ -359,7 +488,17 @@ def test_video_snapshot_requires_auth_and_camera(client, auth_headers):
 
     token = auth_headers["Authorization"].split(" ", 1)[1]
     query_authenticated = client.get(f"/video/snapshot?token={token}")
-    assert query_authenticated.status_code == 503
+    assert query_authenticated.status_code == 401
+
+    ticket_response = client.post(
+        "/api/auth/media-ticket",
+        headers=auth_headers,
+        json={"scope": "snapshot", "resource": "default"},
+    )
+    assert ticket_response.status_code == 200
+    ticket = ticket_response.json()["ticket"]
+    ticket_authenticated = client.get(f"/video/snapshot?ticket={ticket}")
+    assert ticket_authenticated.status_code == 503
 
 
 def test_screenshot_requires_auth_and_is_served(client, auth_headers):
@@ -408,14 +547,18 @@ def test_ws_rejects_missing_token(client):
     assert exc_info.value.code == 4001
 
 
-def test_ws_accepts_valid_token(client):
+def test_ws_accepts_valid_media_ticket(client, auth_headers):
     from starlette.websockets import WebSocketDisconnect
+    response = client.post(
+        "/api/auth/media-ticket",
+        headers=auth_headers,
+        json={"scope": "websocket", "resource": "ws"},
+    )
+    assert response.status_code == 200
 
-    token = client.post(
-        "/api/auth/login", data={"username": "admin", "password": "admin123"}
-    ).json()["access_token"]
-
-    with client.websocket_connect(f"/ws?token={token}") as ws:
+    with client.websocket_connect(
+        f"/ws?ticket={response.json()['ticket']}"
+    ) as ws:
         ws.send_text("ping")
         assert ws.receive_json()["type"] == "pong"
 

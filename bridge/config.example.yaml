@@ -1,11 +1,14 @@
 # Example bridge configuration. Copy to bridge/config.yaml and edit.
 ack_timeout_seconds: 5
 max_write_attempts: 3
+state_path: bridge/state/bridge-state.db
 
 mqtt:
   host: localhost
   port: 1883
   topic: ai-sop/events
+  client_id: ai-sop-bridge
+  clean_session: false
   username: ""
   password: ""
 

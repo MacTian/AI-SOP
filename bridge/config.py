@@ -16,6 +16,8 @@ class BridgeConfig:
     mqtt_host: str = "localhost"
     mqtt_port: int = 1883
     mqtt_topic: str = "ai-sop/events"
+    mqtt_client_id: str = "ai-sop-bridge"
+    mqtt_clean_session: bool = False
     mqtt_username: str = ""
     mqtt_password: str = ""
     backend_url: str = "http://localhost:8000"
@@ -30,6 +32,7 @@ class BridgeConfig:
     modbus_unit: int = 1
     modbus_write_register: int | None = None
     modbus_ack_register: int | None = None
+    state_path: str = "bridge/bridge-state.db"
     rules: list[MappingRule] = field(default_factory=list)
 
 
@@ -49,6 +52,8 @@ def load_config(path: str | Path | None = None) -> BridgeConfig:
         mqtt_host=mqtt.get("host", "localhost"),
         mqtt_port=int(mqtt.get("port", 1883)),
         mqtt_topic=mqtt.get("topic", "ai-sop/events"),
+        mqtt_client_id=mqtt.get("client_id", "ai-sop-bridge"),
+        mqtt_clean_session=bool(mqtt.get("clean_session", False)),
         mqtt_username=mqtt.get("username", ""),
         mqtt_password=mqtt.get("password", ""),
         backend_url=backend.get("url", "http://localhost:8000"),
@@ -67,6 +72,10 @@ def load_config(path: str | Path | None = None) -> BridgeConfig:
         modbus_unit=int(modbus.get("unit", 1)),
         modbus_write_register=modbus.get("write_register"),
         modbus_ack_register=modbus.get("ack_register"),
+        state_path=os.environ.get(
+            "BRIDGE_STATE_PATH",
+            data.get("state_path", "bridge/bridge-state.db"),
+        ),
     )
 
     config.rules = [

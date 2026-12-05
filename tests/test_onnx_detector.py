@@ -254,6 +254,7 @@ def test_onnx_missing_model_falls_back_to_mock(tmp_path):
         confidence_threshold=0.5,
         inference_provider="CPUExecutionProvider",
         inference_strict=False,
+        allow_mock_inference=True,
     )
     detector = OnnxDetector(config=config, session_factory=lambda p, pr: session)
     detector.load_model()

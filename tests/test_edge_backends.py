@@ -9,7 +9,7 @@ import pytest
 from backend.inference.factory import create_detector
 
 
-def _config(backend="rknn", *, strict=False):
+def _config(backend="rknn", *, strict=False, allow_mock=False):
     return SimpleNamespace(
         inference_backend=backend,
         model_path="models/yolo26n.pt",
@@ -19,6 +19,7 @@ def _config(backend="rknn", *, strict=False):
         onnx_class_names_path="",
         inference_provider="RKNN",
         inference_strict=strict,
+        allow_mock_inference=allow_mock,
         inference_device="",
         confidence_threshold=0.5,
     )
@@ -97,7 +98,7 @@ def test_rknn_missing_runtime_raises_in_strict_mode(tmp_path):
 def test_rknn_non_strict_falls_back_to_mock(tmp_path):
     model = tmp_path / "model.rknn"
     model.write_bytes(b"fake-rknn")
-    config = _config("rknn", strict=False)
+    config = _config("rknn", strict=False, allow_mock=True)
     config.rknn_model_path = str(model)
 
     from backend.inference.rknn_detector import RknnDetector
@@ -127,7 +128,7 @@ def test_tensorrt_missing_runtime_raises_in_strict_mode(tmp_path):
 def test_tensorrt_non_strict_falls_back_to_mock(tmp_path):
     engine = tmp_path / "model.engine"
     engine.write_bytes(b"fake-engine")
-    config = _config("tensorrt", strict=False)
+    config = _config("tensorrt", strict=False, allow_mock=True)
     config.tensorrt_engine_path = str(engine)
 
     from backend.inference.tensorrt_detector import TensorRtDetector
