@@ -154,7 +154,7 @@ def test_postgres_0005_to_0006_locks_legacy_default_admin():
         version = db.execute(
             text("SELECT version_num FROM alembic_version")
         ).scalar_one()
-        assert version == "0006_legacy_admin_default_lockdown"
+        assert version == "0006_legacy_admin_lockdown"
         admin.hashed_password = bcrypt.hashpw(
             b"Postgres-Smoke-Safe-Password-42",
             bcrypt.gensalt(),

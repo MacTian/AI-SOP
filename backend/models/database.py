@@ -192,7 +192,7 @@ def _run_migrations():
         applied_0006 = conn.execute(
             text(
                 "SELECT 1 FROM app_migrations "
-                "WHERE name = '0006_legacy_admin_default_lockdown'"
+                "WHERE name = '0006_legacy_admin_lockdown'"
             )
         ).first()
         if applied_0006 is None:
@@ -222,7 +222,7 @@ def _run_migrations():
                     )
             conn.execute(text(
                 "INSERT INTO app_migrations (name, applied_at) "
-                "VALUES ('0006_legacy_admin_default_lockdown', "
+                "VALUES ('0006_legacy_admin_lockdown', "
                 "CURRENT_TIMESTAMP)"
             ))
             conn.commit()
