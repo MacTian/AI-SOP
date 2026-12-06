@@ -71,6 +71,8 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 - **Rule Engine** — Configurable detection rules (object types, confidence thresholds, quantity requirements)
 - **Alert System** — Thread-safe multi-level alerts (info/warning/error/critical) with escalation, deduplication, and audio notifications
 - **RBAC and Audit** — `admin` / `operator` / `viewer` roles, admin user management, and an append-only audit trail with a SHA-256 hash chain
+- **Secure Bootstrap and Recovery** — A configured initial administrator password, mandatory first-login password change, legacy/default-hash lockdown, and an explicit recovery path for damaged administrator credentials
+- **Immediate Session Revocation** — Password changes increment a per-user token version so previously issued JWTs stop working immediately
 
 ### Observability & Integration
 - **Runtime Metrics** — `GET /health` exposes uptime, camera count, inference throughput, per-camera latency, reconnects, and SOP event counts
@@ -114,6 +116,7 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 ### Real-time Communication
 - **WebSocket Push** — Frontend auto-refreshes progress, alerts, and candidate steps
 - **Global Toast Notifications** — Alert pop-ups with Web Audio sound notifications
+- **Short-lived Media Tickets** — Browser video and WebSocket transports use single-use tickets scoped to the user, transport, and camera resource instead of exposing long-lived JWTs in URLs
 
 ## System Requirements
 
@@ -207,6 +210,10 @@ docker compose up --build
 # → The detector downloads yolo26n.pt on first startup; failures stop startup unless mock is explicitly allowed
 ```
 
+For a fresh Docker Compose deployment, pass `SOP_INITIAL_ADMIN_PASSWORD` into
+the container through a Compose override and set a stable `SOP_SECRET_KEY`;
+the base Compose example intentionally does not hardcode either value.
+
 ### 3. Access System
 
 **SPA Mode (recommended):**
@@ -232,6 +239,8 @@ sop-monitor/
 ├── backend/
 │   ├── main.py                     # FastAPI entry point, lifecycle management
 │   ├── config.py                   # Pydantic Settings configuration
+│   ├── media_auth.py               # Single-use media ticket issue and validation
+│   ├── audit.py                    # Append-only audit record helpers
 │   ├── camera/
 │   │   ├── capture.py              # OpenCV camera capture thread
 │   │   ├── source.py               # Device/RTSP/file source parsing + credential-safe labels
@@ -244,6 +253,8 @@ sop-monitor/
 │   │   ├── detector.py             # YOLO26 detector (YOLOv8 compatible, with mock fallback)
 │   │   ├── onnx_detector.py        # ONNX Runtime detector (letterbox + NMS)
 │   │   ├── engine.py               # Inference engine (capture→preprocess→detect→annotate)
+│   │   ├── model_manager.py        # Validated, atomic live model activation
+│   │   ├── health.py               # Inference backend and degradation health contract
 │   │   ├── hand_extractor.py       # MediaPipe hand landmark extraction
 │   │   ├── feature_fusion.py       # YOLO + hand feature fusion
 │   │   ├── lstm_classifier.py      # LSTM classifier + multi-scale voting
@@ -268,6 +279,7 @@ sop-monitor/
 │   │   └── benchmark.py            # Reproducible video benchmark
 │   ├── integrations/
 │   │   ├── events.py               # Async signed webhook + MQTT sinks
+│   │   ├── outbox.py               # Durable transactional integration outbox
 │   │   └── dead_letter.py          # Durable failed-event JSONL store
 │   ├── training/
 │   │   ├── session.py              # Training recording session
@@ -288,11 +300,18 @@ sop-monitor/
 │   │   └── yolo_training.py        # YOLO model training API (dataset + training + model management)
 │   └── models/
 │       ├── database.py             # SQLite init + auto-migration + admin seed
+│       ├── audit.py                # Audit event ORM and hash-chain helpers
+│       ├── media_ticket.py         # Single-use browser media tickets
+│       ├── outbox.py               # Durable outbound event records
 │       ├── record.py               # OperationRecord ORM (with screenshot_path)
 │       └── user.py                 # User ORM (username, hashed_password, role)
+├── alembic/
+│   ├── env.py                      # Migration environment
+│   └── versions/                   # 0001-0007 schema and security migrations
 ├── frontend/src/
 │   ├── views/
 │   │   ├── Dashboard.vue           # Main monitor (video + progress + alerts + Top3 + video analysis)
+│   │   ├── ChangePassword.vue      # Mandatory first-login and self-service password change
 │   │   ├── SopEditor.vue           # SOP creation/editing/deletion
 │   │   ├── History.vue             # Operation records (screenshot viewing + CSV export)
 │   │   ├── Training.vue            # Training page (recording + LSTM training)
@@ -315,7 +334,7 @@ sop-monitor/
 ├── sop_definitions/
 │   ├── example_assembly.yaml       # Example SOP
 │   └── templates/                  # 4 pre-built templates
-├── tests/                          # 207 test cases
+├── tests/                          # Backend security, API, migration, and runtime tests
 ├── scripts/                        # Startup + benchmark scripts
 ├── Dockerfile                      # Multi-stage build (frontend + backend)
 ├── docker-compose.yml              # Docker Compose service definition
@@ -348,7 +367,11 @@ steps:
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/api/auth/login` | Login (form-data: username, password) |
-| GET | `/api/auth/me` | Get current user info |
+| GET | `/api/auth/me` | Get current user info and password-change state |
+| POST | `/api/auth/change-password` | Change the current password and revoke older JWTs |
+| POST | `/api/auth/media-ticket` | Issue a short-lived single-use ticket for video or WebSocket access |
+| GET/POST | `/api/auth/users` | List or create users (admin only) |
+| PATCH | `/api/auth/users/{id}` | Update role, password, or active state (admin only) |
 
 ### SOP Management
 | Method | Path | Description |
@@ -530,10 +553,12 @@ python3 -m pytest -q
 
 The backend test suite covers SOP schema, state machine (hit-frame
 confirmation, strict order, timeout transitions), rule engine, concurrency-safe
-alert management, detector, SOP management, training, LSTM classification,
-camera/SOP bindings, RTSP reconnect, live temporal inference, per-camera
-isolation, runtime metrics, async event sinks, dead-letter replay, JWT auth,
-WebSocket transport, security regressions, and API endpoints.
+alert management, detector and model activation, SOP management, training, LSTM
+classification, camera/SOP bindings, RTSP reconnect, live temporal inference,
+per-camera isolation, runtime metrics, durable outbox delivery, dead-letter
+replay, JWT revocation, media tickets, administrator bootstrap and hash
+recovery, migrations, WebSocket transport, container configuration, security
+regressions, and API endpoints.
 
 ### Vendor RTSP Presets
 

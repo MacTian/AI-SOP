@@ -71,6 +71,8 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 - **规则引擎** — 可配置的检测规则（目标类型、置信度、数量要求）
 - **告警系统** — 并发安全的多级告警（info/warning/error/critical），支持升级、去重和声音提示
 - **RBAC 与审计** — `admin` / `operator` / `viewer` 三角色、管理员用户管理，以及带 SHA-256 哈希链的追加式审计
+- **安全启动与恢复** — 必须配置初始管理员密码，首次登录强制改密；旧默认密码和损坏哈希会被锁定，并提供显式恢复路径
+- **登录令牌即时撤销** — 修改密码时递增用户级 `token_version`，此前签发的 JWT 立即失效
 
 ### 可观测与集成
 - **运行指标** — `GET /health` 返回运行时长、摄像头数量、推理吞吐、各路延迟、重连次数和 SOP 事件数
@@ -114,6 +116,7 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 ### 实时通信
 - **WebSocket 推送** — 前端自动刷新进度、告警、候选步骤
 - **全局 Toast 通知** — 告警弹窗 + Web Audio 声音提示
+- **短期媒体票据** — 浏览器视频和 WebSocket 使用绑定用户、传输类型和摄像头资源的一次性票据，不再在 URL 中暴露长期 JWT
 
 ## 系统要求
 
@@ -198,6 +201,10 @@ docker compose up --build
 # → 首次启动会下载 yolo26n.pt；下载失败时默认拒绝启动，除非显式允许 mock
 ```
 
+全新的 Docker Compose 部署需要通过 Compose override 把
+`SOP_INITIAL_ADMIN_PASSWORD` 传入容器，并设置稳定的 `SOP_SECRET_KEY`。
+仓库自带的 Compose 示例有意不写死这两个值。
+
 ### 3. 访问系统
 
 SPA 模式（推荐）：
@@ -223,6 +230,8 @@ sop-monitor/
 ├── backend/
 │   ├── main.py                     # FastAPI 入口，生命周期管理
 │   ├── config.py                   # Pydantic Settings 配置
+│   ├── media_auth.py               # 一次性媒体票据签发与校验
+│   ├── audit.py                    # 追加式审计记录辅助逻辑
 │   ├── camera/
 │   │   ├── capture.py              # OpenCV 摄像头采集线程
 │   │   ├── source.py               # 设备/RTSP/文件源解析与凭据脱敏
@@ -235,6 +244,8 @@ sop-monitor/
 │   │   ├── detector.py             # YOLO26 检测器（兼容 YOLOv8，支持 mock fallback）
 │   │   ├── onnx_detector.py        # ONNX Runtime 检测器（letterbox + NMS）
 │   │   ├── engine.py               # 推理引擎（采集→预处理→检测→标注）
+│   │   ├── model_manager.py        # 校验并原子切换在线模型
+│   │   ├── health.py               # 推理后端与降级状态健康契约
 │   │   ├── hand_extractor.py       # MediaPipe 手部关键点提取
 │   │   ├── feature_fusion.py       # YOLO + 手部特征融合
 │   │   ├── lstm_classifier.py      # LSTM 分类器 + 多尺度投票
@@ -259,6 +270,7 @@ sop-monitor/
 │   │   └── benchmark.py            # 可复现视频基准测试
 │   ├── integrations/
 │   │   ├── events.py               # 异步签名 Webhook + MQTT Sink
+│   │   ├── outbox.py               # 事务型持久 Outbox
 │   │   └── dead_letter.py          # 持久化失败事件 JSONL 存储
 │   ├── training/
 │   │   ├── session.py              # 训练录像会话
@@ -279,11 +291,18 @@ sop-monitor/
 │   │   └── yolo_training.py        # YOLO 模型训练 API（数据集 + 训练 + 模型管理）
 │   └── models/
 │       ├── database.py             # SQLite 初始化 + 自动迁移 + 种子管理员
+│       ├── audit.py                # 审计 ORM 与哈希链辅助逻辑
+│       ├── media_ticket.py         # 一次性浏览器媒体票据
+│       ├── outbox.py               # 持久化外发事件记录
 │       ├── record.py               # OperationRecord ORM（含 screenshot_path）
 │       └── user.py                 # User ORM（username, hashed_password, role）
+├── alembic/
+│   ├── env.py                      # 迁移环境
+│   └── versions/                   # 0001-0007 schema 与安全迁移
 ├── frontend/src/
 │   ├── views/
 │   │   ├── Dashboard.vue           # 主监控（视频 + 进度 + 告警 + Top3 + 视频分析）
+│   │   ├── ChangePassword.vue      # 首次登录强制改密与自助改密
 │   │   ├── SopEditor.vue           # SOP 编辑页
 │   │   ├── History.vue             # 历史记录（截图查看 + CSV 导出）
 │   │   ├── Training.vue            # 训练页（录像 + LSTM 训练）
@@ -306,7 +325,7 @@ sop-monitor/
 ├── sop_definitions/
 │   ├── example_assembly.yaml       # 示例 SOP
 │   └── templates/                  # 4 个预置模板
-├── tests/                          # 207 个测试用例
+├── tests/                          # 后端安全、API、迁移和运行时测试
 ├── scripts/                        # 启动与基准测试脚本
 ├── Dockerfile                      # 多阶段构建（前端 + 后端）
 ├── docker-compose.yml              # Docker Compose 服务定义
@@ -339,7 +358,11 @@ steps:
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/auth/login` | 登录（form-data: username, password） |
-| GET | `/api/auth/me` | 获取当前用户信息 |
+| GET | `/api/auth/me` | 获取当前用户信息和强制改密状态 |
+| POST | `/api/auth/change-password` | 修改当前密码并撤销旧 JWT |
+| POST | `/api/auth/media-ticket` | 签发短期一次性视频/WebSocket 媒体票据 |
+| GET/POST | `/api/auth/users` | 列出或创建用户（仅 admin） |
+| PATCH | `/api/auth/users/{id}` | 修改角色、密码或启用状态（仅 admin） |
 
 ### SOP 管理
 | 方法 | 路径 | 说明 |
@@ -520,9 +543,10 @@ python3 -m pytest -q
 ```
 
 后端测试覆盖 SOP schema、状态机（含命中帧确认、严格顺序、超时流转）、
-并发安全告警管理、规则引擎、检测器、SOP 管理、训练功能、LSTM 分类器、
-摄像头/SOP 绑定、RTSP 重连、实时时序推理、摄像头级隔离、运行指标、
-异步事件 Sink、死信重放、JWT 认证、WebSocket 传输、安全回归和全部 API 端点。
+并发安全告警管理、规则引擎、检测器与模型切换、SOP 管理、训练功能、
+LSTM 分类器、摄像头/SOP 绑定、RTSP 重连、实时时序推理、摄像头级隔离、
+运行指标、持久 Outbox、死信重放、JWT 撤销、媒体票据、管理员初始化和
+哈希恢复、数据库迁移、WebSocket 传输、容器配置、安全回归和全部 API 端点。
 
 ### 厂商 RTSP 预设
 
@@ -716,6 +740,8 @@ outbox_events、audit_events 以及追加式审计触发器。SQLite 试点模�
 
 升级时若检测到旧 `admin` 哈希仍可通过 `admin123` 校验，账户会被禁用。
 必须配置 `SOP_ADMIN_RECOVERY_PASSWORD` 才能恢复；恢复后的首次登录仍强制改密。
+若管理员 bcrypt 哈希无法解析，账户同样会被禁用并要求使用该恢复密码；
+当系统没有可用的活动管理员时，启动会失败。
 
 ## 运行流程
 
