@@ -199,4 +199,3 @@ Docker 状态最终为 `running/healthy`。
   需要后续独立主版本升级验证。
 - `SOP_ADMIN_RECOVERY_PASSWORD` 的运维分发、密钥轮换和现场保管流程需纳入
   部署手册，禁止写入仓库或日志。
-
