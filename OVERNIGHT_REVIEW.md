@@ -2,14 +2,14 @@
 
 ## 当前状态
 
-- 当前分支：`fix/opus-admin-hash-recovery`
-- 基线：`fix/opus-security-p0-followup` / `617827f`
-- 本轮最终代码 HEAD：`478546c`
+- 当前分支：`main`
+- 基线：`59270ef`
+- 本轮最终代码 HEAD：本轮最终提交，完整 SHA 以 `git rev-parse HEAD` 为准
 - 台账提交：本轮最终提交，完整 SHA 以 `git rev-parse HEAD` 为准
-- 状态统计：FIXED 27，BLOCKED 3，DEFERRED 0，REJECTED 0
+- 状态统计：FIXED 30，BLOCKED 3，DEFERRED 0，REJECTED 0
 - 最近完整测试：`411 passed, 4 skipped`
 - PostgreSQL 16 smoke：`4 passed`
-- 未合并 main，未推送，未部署生产。
+- 本轮代码已提交并推送 `main`，尚未部署生产。
 
 ## 第一轮保留项
 
@@ -105,7 +105,64 @@ round-trip、strict mock、摄像头关闭、WebSocket 背压、media ticket、�
 - PostgreSQL 0006→0007 损坏哈希迁移和恢复 smoke 通过；迁移后账号禁用、
   token version 为 1，恢复后活动、强制改密、token version 为 2。
 
+## 第五轮定向修复
+
+| 范围 | 内容 | 状态 |
+| --- | --- | --- |
+| 前端依赖 | ECharts 6.1、Vite 8.4、Vue Vite 插件 6.1 升级和审计门禁 | FIXED |
+| 管理恢复 | `SOP_ADMIN_RECOVERY_PASSWORD` 运维分发、轮换与清理手册 | FIXED |
+| 移动端布局 | 修复导航横向溢出并补充可交互移动菜单 | FIXED |
+
+### 前端依赖与分包
+
+- 依赖审计起点为 6 项告警：`vite`/`browserslist` 高危，ECharts、
+  `esbuild`、`postcss-selector-parser` 等中危或低危。
+- 升级到 `echarts@6.1.0`、`vite@8.4.3`、
+  `@vitejs/plugin-vue@6.1.1` 及已修复的传递依赖。
+- `frontend/package.json` 声明 Node.js `>=22.12.0`；CI、Release 和 Docker
+  构建统一到受支持的 Node.js 24.22 LTS。
+- CI/Release 增加 `npm audit --audit-level=moderate`，当前结果为
+  `found 0 vulnerabilities`。
+- ECharts 改为按需、动态加载。Dashboard 生产包从约 1.13 MB 降至
+  15.84 KB，ECharts 分块最大 258.73 KB，构建不再出现 500 KB chunk 告警。
+
+### 管理员恢复运维闭环
+
+- 新增 `docs/deployment/admin-recovery.md`，明确恢复前备份、secret 注入、
+  强制改密、旧 token 撤销、恢复后删除 secret、审计复核和泄露处置。
+- 文档禁止把恢复密码写入仓库、Compose 文件、镜像、日志或 shell 历史。
+- 中英文 README 均从默认账户章节链接到该手册。
+
+### 移动端布局
+
+- 浏览器验证发现 390px 视口下桌面导航将页面撑到约 870px，产生横向空白。
+- 导航改为桌面横向菜单加移动端折叠菜单；路由变化自动关闭菜单。
+- 当前 `body.scrollWidth`、`documentElement.scrollWidth` 与 390px 视口一致。
+
 ## Docker 交付验证
+
+### 第五轮镜像复验（当前）
+
+- Tag：`ai-sop-review:round5-node24`
+- 镜像 ID：
+  `sha256:51a67f5b7cdb21ba5c83b5c4963819c45fea9837e0c9f746e9b7586c58e8b09f`
+- 镜像大小：`783290328` bytes。
+- 前端阶段使用 `node:24.22-slim`，Vite `8.4.3` 构建成功，无 chunk 告警。
+- 镜像内版本：OpenCV `5.1.0`、MediaPipe `1.4.0`、
+  Torch `2.14.1+cpu`、Ultralytics `8.4.237`。
+- `/app/static/index.html` 存在，static 目录共 20 个文件。
+- 容器 API-only smoke：`running/healthy`，`GET /health` 返回 `200`，
+  `status=ok`、`camera=false`、`inference=false`、`outbox.running=true`、
+  `outbox.pending=0`、`outbox.dead=0`。
+- 容器日志未发现 traceback、unhandled exception、missing module 或
+  HandLandmarker 加载失败。
+- 当前网络下官方 PyPI CDN 曾两次返回大 wheel 哈希不匹配；直接下载
+  MediaPipe wheel 与索引哈希一致，Tsinghua 镜像的 OpenCV wheel 哈希也与
+  索引一致。最终使用受控镜像源构建成功，未绕过哈希校验。
+- Dockerfile 已拆分核心、Torch、Ultralytics、MediaPipe 依赖层，并设置
+  `PIP_RETRIES=5`、`PIP_TIMEOUT=60`，避免单个包下载失败触发全量重装。
+- `ai-sop-round5-node24-smoke` 已停止并自动移除；
+  `ai-sop-review:round5-node24` 验证后已移除。
 
 ### 构建与镜像配置
 
@@ -183,8 +240,13 @@ Docker 状态最终为 `running/healthy`。
 - PostgreSQL 16：迁移到 0007 成功；`tests/test_postgres_smoke.py` 为
   `4 passed`，覆盖旧 admin 0005→0006、损坏哈希 0006→0007 与恢复、
   append-only trigger 和并发 ACK。
-- `cd frontend && npm run build`：成功；仅有既有 Dashboard
-  chunk 大小警告。
+- `npm audit --audit-level=moderate`：`found 0 vulnerabilities`。
+- `cd frontend && npm run build`：成功，无 chunk 大小警告。
+- Playwright 桌面 `1440x900`、移动端 `390x844`：页面无空白或框架错误层，
+  最终加载控制台 0 error/0 warning；两个 ECharts 画布均有有效像素，
+  移动端页面宽度严格等于视口宽度。
+- 移动菜单展开、路由跳转和自动收起均已实际验证。
+- `tests/test_container_config.py`：`2 passed`。
 - `python3 -m pip check`：全局 Python 环境仍有 `pycairo`、`wcwidth`、
   `nvidia-nccl` 冲突；与仓库新增代码无直接关系。
 - `git diff --check`：通过。
@@ -195,7 +257,5 @@ Docker 状态最终为 `running/healthy`。
 - BLOCKED：未连接真实 MQTT broker、OPC UA/Modbus PLC、MES 或现场 ACK
   时序。
 - BLOCKED：未在真实 GPU、RKNN、TensorRT 硬件上验证推理后端。
-- ECharts 仍有 1 个 moderate advisory，当前图表输入未发现可达利用路径，
-  需要后续独立主版本升级验证。
-- `SOP_ADMIN_RECOVERY_PASSWORD` 的运维分发、密钥轮换和现场保管流程需纳入
-  部署手册，禁止写入仓库或日志。
+- 当前网络对官方 PyPI 大文件下载不稳定；默认构建仍使用官方索引，离线或
+  受限网络应通过受控镜像源或内部 wheel 仓库构建并保留哈希校验。

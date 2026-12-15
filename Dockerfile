@@ -1,6 +1,6 @@
 # Multi-stage Dockerfile for AI SOP Monitor
 # Stage 1: Build frontend
-FROM node:20-slim AS frontend-build
+FROM node:24.22-slim AS frontend-build
 
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json* ./
@@ -25,21 +25,30 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt requirements-onnx.txt ./
 ARG PIP_INDEX_URL=https://pypi.org/simple
 ARG INFERENCE_BACKEND=torch
-RUN pip install --no-cache-dir --index-url "$PIP_INDEX_URL" \
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_RETRIES=5 \
+    PIP_TIMEOUT=60
+RUN pip install --index-url "$PIP_INDEX_URL" \
     fastapi uvicorn[standard] opencv-python-headless numpy \
     pydantic pydantic-settings aiofiles python-multipart \
     pyyaml sqlalchemy alembic "psycopg[binary]" \
-    python-jose[cryptography] passlib[bcrypt] paho-mqtt \
-    && if [ "$INFERENCE_BACKEND" = "onnx" ]; then \
-        pip install --no-cache-dir --index-url "$PIP_INDEX_URL" onnxruntime; \
-    else \
-        pip install --no-cache-dir --index-url "$PIP_INDEX_URL" \
-            filelock typing-extensions sympy networkx jinja2 fsspec pillow nvidia-ml-py \
-        && pip install --no-cache-dir \
-            --index-url https://download.pytorch.org/whl/cpu \
-            torch torchvision \
-        && pip install --no-cache-dir --index-url "$PIP_INDEX_URL" \
-            ultralytics mediapipe; \
+    python-jose[cryptography] passlib[bcrypt] paho-mqtt
+RUN if [ "$INFERENCE_BACKEND" = "onnx" ]; then \
+        pip install --index-url "$PIP_INDEX_URL" onnxruntime; \
+    fi
+RUN if [ "$INFERENCE_BACKEND" = "torch" ]; then \
+        pip install --index-url "$PIP_INDEX_URL" \
+            filelock typing-extensions sympy networkx jinja2 fsspec \
+            pillow nvidia-ml-py \
+        && pip install --index-url https://download.pytorch.org/whl/cpu \
+            torch torchvision; \
+    fi
+RUN if [ "$INFERENCE_BACKEND" = "torch" ]; then \
+        pip install --index-url "$PIP_INDEX_URL" ultralytics; \
+    fi
+RUN if [ "$INFERENCE_BACKEND" = "torch" ]; then \
+        pip install --index-url "$PIP_INDEX_URL" mediapipe; \
     fi
 
 # MediaPipe needs EGL/GLES runtime libraries even in headless containers.

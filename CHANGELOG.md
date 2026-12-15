@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- Upgrade ECharts to 6.1, Vite to 8.4, and the Vue Vite plugin to 6.1 so the
+  frontend dependency audit is clean; load only the chart modules used by the
+  dashboard and enforce the Node.js 24 LTS baseline in CI and the Docker build.
+- Add an administrator recovery runbook covering backup, secret provisioning,
+  forced password rotation, credential cleanup, and incident handling without
+  placing `SOP_ADMIN_RECOVERY_PASSWORD` in source control or logs.
 - Detect unparseable administrator bcrypt hashes in `0007` migrations and
   startup checks, disable the affected account, and require explicit recovery
   through `SOP_ADMIN_RECOVERY_PASSWORD` before the application can boot
@@ -31,7 +37,8 @@
 - Install the MediaPipe EGL/GLES runtime libraries and stop logging hand
   gesture recognition as enabled when model initialization actually fails.
 - Update reachable frontend advisory paths by upgrading Axios, Vue, and
-  PostCSS without force-upgrading the unreachable ECharts major.
+  PostCSS; the later ECharts 6.1 migration now covers the remaining chart
+  advisory.
 - Require PostgreSQL startup to match the single Alembic head instead of
   creating unversioned tables, and make concurrent integration ACK upserts
   idempotent under PostgreSQL.

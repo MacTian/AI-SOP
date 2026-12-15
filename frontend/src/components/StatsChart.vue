@@ -43,7 +43,6 @@
 
 <script setup>
 import { ref, onMounted, watch, onUnmounted, nextTick } from 'vue'
-import * as echarts from 'echarts'
 import http from '../api/http'
 
 const props = defineProps({
@@ -58,6 +57,28 @@ const statusBreakdown = ref({})
 
 let timelineInstance = null
 let statusInstance = null
+let echartsPromise = null
+
+function loadECharts() {
+  if (!echartsPromise) {
+    echartsPromise = Promise.all([
+      import('echarts/core'),
+      import('echarts/charts'),
+      import('echarts/components'),
+      import('echarts/renderers'),
+    ]).then(([core, charts, components, renderers]) => {
+      core.use([
+        charts.LineChart,
+        charts.PieChart,
+        components.GridComponent,
+        components.TooltipComponent,
+        renderers.CanvasRenderer,
+      ])
+      return core
+    })
+  }
+  return echartsPromise
+}
 
 async function fetchData() {
   try {
@@ -71,14 +92,17 @@ async function fetchData() {
     statusBreakdown.value = summaryRes.data.status_breakdown || {}
 
     await nextTick()
-    renderTimeline(timelineRes.data.timeline || [])
-    renderStatusPie(summaryRes.data.status_breakdown || {})
+    await Promise.all([
+      renderTimeline(timelineRes.data.timeline || []),
+      renderStatusPie(summaryRes.data.status_breakdown || {}),
+    ])
   } catch {
     // API not available yet
   }
 }
 
-function renderTimeline(data) {
+async function renderTimeline(data) {
+  const echarts = await loadECharts()
   if (!timelineChart.value) return
   if (!timelineInstance) {
     timelineInstance = echarts.init(timelineChart.value)
@@ -105,7 +129,8 @@ function renderTimeline(data) {
   })
 }
 
-function renderStatusPie(data) {
+async function renderStatusPie(data) {
+  const echarts = await loadECharts()
   if (!statusChart.value) return
   if (!statusInstance) {
     statusInstance = echarts.init(statusChart.value)

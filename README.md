@@ -129,7 +129,7 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 | Component | Current baseline |
 |-----------|------------------|
 | Python | 3.10+ supported by the current test suite; 3.12 recommended for new development |
-| Node.js | 20+ currently verified; 22 LTS recommended for new builds |
+| Node.js | 22.12+ supported; Node.js 24 LTS required for release builds |
 | Operating System | Windows 11 + WSL2, Ubuntu 22.04+, or the Docker development workflow |
 | Camera | USB device, RTSP/HTTP stream, video file, or mock mode |
 | GPU | Optional for development; production hardware must be benchmarked |
@@ -144,9 +144,8 @@ current repository is already certified for 24/7 regulated production.
   production runtime.
 - **Runtime packaging**: run a digest-pinned container or signed application
   package. Do not install Node.js on the production host.
-- **Runtime images**: the current Dockerfile still uses Python 3.10 and Node.js
-  20 build images. Upgrade to supported runtimes and revalidate before a
-  production release.
+- **Runtime images**: the current Dockerfile uses Python 3.10 and Node.js 24.22
+  build images. Revalidate both runtime baselines before a production release.
 - **Compute**: fanless or industrial PC, UPS-backed power, sufficient SSD for
   screenshots and logs, thermal validation, and 24/7 burn-in testing. CPU, GPU,
   NPU, memory, and concurrent camera limits must be measured per deployment.
@@ -777,7 +776,9 @@ account is disabled. Configure `SOP_ADMIN_RECOVERY_PASSWORD` to recover it;
 the recovery password must be changed again on first login. Administrators
 whose stored bcrypt hash cannot be parsed are also disabled and require the
 same recovery password; startup fails if no usable active administrator
-remains.
+remains. Follow the
+[administrator recovery runbook](docs/deployment/admin-recovery.md) for
+secret provisioning, recovery, rotation, and cleanup.
 
 ## Data Flow
 
