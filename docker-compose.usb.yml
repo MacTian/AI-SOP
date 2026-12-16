@@ -1,0 +1,4 @@
+services:
+  sop-monitor:
+    devices:
+      - /dev/video0:/dev/video0

@@ -1,7 +1,6 @@
 """Application configuration using Pydantic Settings."""
 
 import logging
-import os
 import secrets
 from pathlib import Path
 from pydantic import field_validator
@@ -152,9 +151,9 @@ class Settings(BaseSettings):
 
 settings = Settings()
 
-# Auto-generate secret key if default is still in use and no env var was set
+# Auto-generate an ephemeral key when blank or when the legacy default remains
 _DEFAULT_SECRET = "sop-monitor-secret-key-change-in-production"
-if settings.secret_key == _DEFAULT_SECRET and "SOP_SECRET_KEY" not in os.environ:
+if not settings.secret_key or settings.secret_key == _DEFAULT_SECRET:
     settings.secret_key = secrets.token_hex(32)
     logger.warning(
         "JWT secret_key auto-generated for this session. "

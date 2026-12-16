@@ -1,58 +1,46 @@
 # Quick Start Guide (English)
 
-## System Overview
-AI-powered SOP (Standard Operating Procedure) compliance monitoring system that uses computer vision to verify if operators are following standard procedures.
+## 1. Offline Demo
 
-## Quick Setup (3 Steps)
-
-### 1. Install Dependencies
 ```bash
-# Install Python packages
-pip install -r requirements.txt
-
-# Install Node.js packages
-cd frontend && npm install
+docker compose -f docker-compose.demo.yml up --build
 ```
 
-### 2. Start the System
+Open `http://localhost:8000` and sign in with `admin / admin123`. The first
+login forces a password change. No camera or GPU is required.
+The demo SOP restarts after completion, and its image-local binding resets when
+the container is recreated.
+
+Reset:
+
 ```bash
-# Option A: All-in-one (Recommended)
-./scripts/run_spa.sh
-# Opens at: http://localhost:8000
+docker compose -f docker-compose.demo.yml down -v
+```
 
-# Option B: Development mode (separate frontend/backend)
-./scripts/run_dev.sh
-# Frontend: http://localhost:5173
-# Backend: http://localhost:8000
+## 2. Production or Pilot Docker Deployment
 
-# Option C: Docker
-export SOP_INITIAL_ADMIN_PASSWORD='choose-a-long-unique-password'
+```bash
+cp .env.example .env
+# Set SOP_INITIAL_ADMIN_PASSWORD and SOP_SECRET_KEY
 docker compose up --build
 ```
 
-### 3. Login
-- Username: `admin`
-- Password: the `SOP_INITIAL_ADMIN_PASSWORD` you configured
-- **Important**: The first login requires a password change.
+Production startup requires the initial administrator password and keeps
+strict inference enabled by default.
+Set `SOP_SECRET_KEY` to a stable random value; a blank value is generated per
+process and invalidates JWTs on restart.
 
-## Main Features
-- 📹 Real-time video monitoring with AI detection
-- 🤖 YOLO26 object detection (80 classes, YOLOv8-compatible)
-- ✋ MediaPipe hand tracking
-- 🧠 LSTM action recognition
-- 📝 Visual SOP editor
-- 📊 Automatic compliance reporting
+## 3. Local Development
 
-## Default Admin Credentials
-**Username:** `admin`  
-**Password:** configured through `SOP_INITIAL_ADMIN_PASSWORD`
-
-Local demos may explicitly set `SOP_DEMO_MODE=true`, which allows
-`admin/admin123`; the first login still forces a password change.
+```bash
+source ~/.nvm/nvm.sh && nvm use
+python3 -m pip install -r requirements.txt
+cd frontend && npm ci && cd ..
+./scripts/run_spa.sh
+```
 
 ## Documentation
+
 - [Full English Documentation](README.md)
 - [中文文档](README_zh.md)
-
-## Support
-For issues or questions, please check the documentation or submit an issue on GitHub.
+- [Deployment feedback](https://github.com/MacTian/AI-SOP/issues/new/choose)

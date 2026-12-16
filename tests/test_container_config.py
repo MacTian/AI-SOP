@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def test_dockerfile_declares_healthcheck_and_runtime_port():
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
 
-    assert "FROM node:24.22-slim AS frontend-build" in dockerfile
+    assert "FROM node:24.22.2-slim AS frontend-build" in dockerfile
     assert "PIP_RETRIES=5" in dockerfile
     assert "HEALTHCHECK" in dockerfile
     assert "http://127.0.0.1:8000/health" in dockerfile

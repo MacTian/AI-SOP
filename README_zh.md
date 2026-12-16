@@ -172,40 +172,61 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 
 ## 快速开始
 
-### 1. 安装依赖
+### 方式一：3 分钟离线演示
+
+不需要摄像头、GPU 或下载模型权重；构建完成后即可离线运行：
+
+```bash
+docker compose -f docker-compose.demo.yml up --build
+```
+
+打开 `http://localhost:8000`，使用 `admin / admin123` 登录。首次登录会强制修改密码。演示包含合成视频、Mock 检测、Dashboard 和自动循环的演示 SOP（完成后等待 3 秒重新开始），`/health` 会明确显示 `degraded/mock`。演示绑定保存在镜像内，重建容器会恢复默认；需要长期修改时请挂载自己的 `SOP_BINDINGS_PATH`。
+
+需要重置演示环境时执行：
+
+```bash
+docker compose -f docker-compose.demo.yml down -v
+```
+
+### 方式二：Docker 生产或工位试点
+
+```bash
+cp .env.example .env
+# 编辑 .env，设置 SOP_INITIAL_ADMIN_PASSWORD 和 SOP_SECRET_KEY
+docker compose up --build
+```
+
+未通过 `.env` 提供初始管理员密码时，生产启动会按设计失败，不会回退到演示凭据。
+
+`SOP_SECRET_KEY` 留空时会为当前进程生成临时签名密钥，重启后已签发 JWT 失效；生产环境必须设置稳定随机值。
+
+仅使用 RTSP、HTTP 或本地视频时不需要映射 `/dev/video0`。使用本机 USB 摄像头时执行：
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.usb.yml up --build
+```
+
+### 方式三：本地 SPA 或开发模式
 
 ```bash
 # Python 依赖
 pip install -r requirements.txt
 
 # Node.js 依赖
-source ~/.nvm/nvm.sh && nvm use 22
+source ~/.nvm/nvm.sh && nvm use
 cd frontend && npm ci
 ```
 
-### 2. 启动服务
-
 ```bash
-# 方式一：SPA 模式（推荐，一条命令启动全部）
+# SPA 模式（推荐，一条命令启动全部）
 ./scripts/run_spa.sh
 # → 前端 build → static/ → 后端统一服务
 # → 浏览器打开 http://localhost:8000
 
-# 方式二：开发模式（前端热重载 + 后端）
+# 开发模式（前端热重载 + 后端）
 ./scripts/run_dev.sh
 # → 后端 http://localhost:8000 + 前端 http://localhost:5173
-
-# 方式三：Docker 部署
-docker compose up --build
-# → http://localhost:8000
-# → 首次启动会下载 yolo26n.pt；下载失败时默认拒绝启动，除非显式允许 mock
 ```
-
-全新的 Docker Compose 部署需要通过 Compose override 把
-`SOP_INITIAL_ADMIN_PASSWORD` 传入容器，并设置稳定的 `SOP_SECRET_KEY`。
-仓库自带的 Compose 示例有意不写死这两个值。
-
-### 3. 访问系统
 
 SPA 模式（推荐）：
 

@@ -8,14 +8,15 @@ services:
       - ./screenshots:/app/screenshots
       - sop-db:/app/data
     environment:
-      - SOP_CAMERA_DEVICE=0
-      - SOP_MODEL_PATH=yolo26n.pt
-      - SOP_DATABASE_URL=sqlite:///./data/sop_monitor.db
-      - SOP_CONFIDENCE_THRESHOLD=0.5
-      - SOP_INFERENCE_INTERVAL=0.5
-      - SOP_DEFAULT_CONFIRM_FRAMES=3
-    devices:
-      - /dev/video0:/dev/video0
+      SOP_CAMERA_ENABLED: "${SOP_CAMERA_ENABLED:-true}"
+      SOP_CAMERA_DEVICE: "${SOP_CAMERA_DEVICE:-0}"
+      SOP_MODEL_PATH: "${SOP_MODEL_PATH:-yolo26n.pt}"
+      SOP_DATABASE_URL: "${SOP_DATABASE_URL:-sqlite:///./data/sop_monitor.db}"
+      SOP_CONFIDENCE_THRESHOLD: "${SOP_CONFIDENCE_THRESHOLD:-0.5}"
+      SOP_INFERENCE_INTERVAL: "${SOP_INFERENCE_INTERVAL:-0.5}"
+      SOP_DEFAULT_CONFIRM_FRAMES: "${SOP_DEFAULT_CONFIRM_FRAMES:-3}"
+      SOP_INITIAL_ADMIN_PASSWORD: "${SOP_INITIAL_ADMIN_PASSWORD:-}"
+      SOP_SECRET_KEY: "${SOP_SECRET_KEY:-}"
     restart: unless-stopped
 
   sop-bridge:

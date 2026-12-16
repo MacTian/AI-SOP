@@ -1,6 +1,6 @@
 # Multi-stage Dockerfile for AI SOP Monitor
 # Stage 1: Build frontend
-FROM node:24.22-slim AS frontend-build
+FROM node:24.22.2-slim AS frontend-build
 
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json* ./
