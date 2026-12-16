@@ -14,6 +14,8 @@ from backend.observability.metrics import metrics
 
 logger = logging.getLogger(__name__)
 
+MAX_FILE_REWINDS = 3
+
 
 def build_ffmpeg_capture_options(
     transport: str, timeout_seconds: float
@@ -33,6 +35,11 @@ def build_ffmpeg_capture_options(
         ])
 
     return "|".join(parts)
+
+
+def rewind_file_capture(capture: cv2.VideoCapture) -> bool:
+    """Rewind a local video source to frame zero."""
+    return bool(capture.set(cv2.CAP_PROP_POS_FRAMES, 0))
 
 
 class CameraCapture:
@@ -197,6 +204,7 @@ class CameraCapture:
         import numpy as np
         interval = 1.0 / settings.camera_fps
         fail_count = 0
+        file_rewinds = 0
         max_fails = max(
             settings.camera_read_failures_before_reconnect,
             1,
@@ -213,6 +221,22 @@ class CameraCapture:
                     break
                 ret, frame = capture.read()
                 if not ret:
+                    if (
+                        self.source.kind == "file"
+                        and getattr(settings, "camera_loop_file", False)
+                    ):
+                        if (
+                            file_rewinds < MAX_FILE_REWINDS
+                            and rewind_file_capture(capture)
+                        ):
+                            file_rewinds += 1
+                            time.sleep(max(interval, 0.01))
+                            continue
+                        logger.warning(
+                            "Cannot rewind video source %s after %s attempts",
+                            self.source.label,
+                            file_rewinds,
+                        )
                     fail_count += 1
                     if fail_count == max_fails:
                         logger.error(
@@ -229,6 +253,7 @@ class CameraCapture:
                     time.sleep(0.1)
                     continue
                 fail_count = 0
+                file_rewinds = 0
                 with self._lock:
                     self._frame = frame
                 metrics.record_frame(self.source.label)

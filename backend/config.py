@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     camera_width: int = 640
     camera_height: int = 480
     camera_read_failures_before_reconnect: int = 10
+    camera_loop_file: bool = False
     camera_reconnect_initial_seconds: float = 1.0
     camera_reconnect_max_seconds: float = 30.0
     camera_start_timeout_seconds: float = 15.0
