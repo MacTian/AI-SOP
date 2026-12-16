@@ -824,6 +824,9 @@ outbox_events、audit_events 以及追加式审计触发器。SQLite 试点模�
 
 提交代码前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
+- [Fork 改造指南](docs/fork-adaptation.md)
+- [.NET 8 / C# HTTP 与 WebSocket 接入](docs/integrations/dotnet-http-websocket.md)
+- [第三方组件与模型许可说明](docs/third-party-notices.md)
 - [提交部署反馈](https://github.com/MacTian/AI-SOP/issues/new?template=deployment-feedback.yml)
 - [报告 Bug](https://github.com/MacTian/AI-SOP/issues/new?template=bug-report.yml)
 - [私下报告安全问题](SECURITY.md)
