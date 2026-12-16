@@ -880,6 +880,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 - [Share a deployment report](https://github.com/MacTian/AI-SOP/issues/new?template=deployment-feedback.yml)
 - [Report a bug](https://github.com/MacTian/AI-SOP/issues/new?template=bug-report.yml)
 - [Report a security issue privately](SECURITY.md)
+- [Try the offline demo](README.md#option-1-3-minute-offline-demo)
 
 Issues, feature requests, SOP examples, deployment notes, and pull requests are welcome.
 

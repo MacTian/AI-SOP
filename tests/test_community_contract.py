@@ -57,8 +57,13 @@ def test_contribution_docs_include_verification_and_private_security_path():
 
 
 def test_readme_links_feedback_and_contributing():
-    for name in ("README.md", "README_zh.md"):
+    offline_demo_anchors = {
+        "README.md": "README.md#option-1-3-minute-offline-demo",
+        "README_zh.md": "README_zh.md#方式一3-分钟离线演示",
+    }
+    for name, offline_demo_anchor in offline_demo_anchors.items():
         text = (ROOT / name).read_text(encoding="utf-8")
         assert "CONTRIBUTING.md" in text
         assert "deployment-feedback.yml" in text
         assert "SECURITY.md" in text
+        assert offline_demo_anchor in text

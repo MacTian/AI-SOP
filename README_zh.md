@@ -827,6 +827,7 @@ outbox_events、audit_events 以及追加式审计触发器。SQLite 试点模�
 - [提交部署反馈](https://github.com/MacTian/AI-SOP/issues/new?template=deployment-feedback.yml)
 - [报告 Bug](https://github.com/MacTian/AI-SOP/issues/new?template=bug-report.yml)
 - [私下报告安全问题](SECURITY.md)
+- [先试离线演示](README_zh.md#方式一3-分钟离线演示)
 
 欢迎提交 Issues、功能建议、SOP 示例、部署经验和 Pull Request。
 
