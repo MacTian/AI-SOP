@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-16
 
 ### Fixed
 
@@ -93,6 +93,12 @@
 
 ### Added
 
+- Add an explicit offline `mock` inference backend, looping local-video demo,
+  synthetic demo asset, pre-bound demo SOP, and standalone
+  `docker-compose.demo.yml` that requires no camera, GPU, or model download.
+- Add a production `.env.example`, deployment feedback forms, fork adaptation
+  guide, .NET 8 HTTP/WebSocket integration guide, third-party license notices,
+  and an adoption metrics review baseline.
 - Interchangeable temporal voter contract with an ONNX multi-window voter
   and a suffix-based factory (torch path preserved).
 - Benchmark suite runner (`scripts/benchmark_suite.py`) with a manifest and
@@ -148,6 +154,14 @@
 
 ### Changed
 
+- Pass `SOP_INITIAL_ADMIN_PASSWORD` and `SOP_SECRET_KEY` from the host
+  environment into the production Compose service instead of requiring a
+  manual override file; keep startup fail-closed for a missing initial
+  administrator password and document the per-process secret fallback.
+- Archive Vite's actual `static/` output in tagged releases instead of the
+  nonexistent `frontend/dist/` path.
+- Expose the runtime version from a single backend source in `/health` and keep
+  frontend and backend package versions synchronized.
 - Webhook and MQTT delivery now uses independent bounded queues, background
   workers, exponential retries, dead-letter accounting, and graceful shutdown
   flushing.

@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from backend.config import settings
+from backend.version import __version__
 from backend.camera.capture import CameraCapture
 from backend.camera.multi_camera import MultiCameraManager
 from backend.camera.preprocessor import ImagePreprocessor
@@ -716,7 +717,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.app_name,
     description="AI-powered SOP compliance monitoring system",
-    version="0.2.0",
+    version=__version__,
     lifespan=lifespan,
 )
 
@@ -768,7 +769,7 @@ async def root():
         return FileResponse(str(_static_dir / "index.html"))
     return {
         "name": settings.app_name,
-        "version": "0.2.0",
+        "version": __version__,
         "status": "running",
     }
 
@@ -804,6 +805,7 @@ async def health():
         inference_running=inference_running,
     )
     return {
+        "version": __version__,
         "status": inference_health["status"],
         "camera": camera_count > 0,
         "camera_count": camera_count,

@@ -46,14 +46,14 @@ jobs:
             --prefix="ai-sop-${GITHUB_REF_NAME}/" \
             -o "ai-sop-${GITHUB_REF_NAME}-source.tar.gz" \
             HEAD
-          tar -czf "ai-sop-${GITHUB_REF_NAME}-frontend-dist.tar.gz" \
-            -C frontend/dist .
+          tar -czf "ai-sop-${GITHUB_REF_NAME}-frontend-static.tar.gz" \
+            -C static .
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
             "ai-sop-${GITHUB_REF_NAME}-source.tar.gz" \
-            "ai-sop-${GITHUB_REF_NAME}-frontend-dist.tar.gz" \
+            "ai-sop-${GITHUB_REF_NAME}-frontend-static.tar.gz" \
             --title "AI-SOP ${GITHUB_REF_NAME}" \
             --generate-notes
