@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Broadcast a `sop_state` update immediately when the demo SOP auto-restarts,
+  so the dashboard shows the replay cycle from `0%` instead of waiting for the
+  next detection event.
+- Add password-manager hints to login inputs and a hidden username field to
+  the forced password-change form.
+- Normalize .NET websocket URLs through `UriBuilder` and reject non-HTTP(S)
+  base URLs explicitly.
+
+### Changed
+
+- Document all inference backends plus the demo replay and local-video loop
+  settings in the Chinese/English READMEs and `CLAUDE.md`.
+- Upgrade GitHub Actions to Node.js 24 releases: `checkout@v7.0.1`,
+  `setup-python@v7.1.0`, and `setup-node@v7.2.0`.
+
+### Tests
+
+- Guard `ultralytics.*` imports through detection, assert lockfile versions,
+  cover all demo replay branches, and add configuration/workflow/accessibility
+  contracts.
+
 ## 0.3.0 - 2026-12-16
 
 ### Fixed

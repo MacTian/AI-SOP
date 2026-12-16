@@ -497,6 +497,7 @@ steps:
 | `SOP_CAMERA_DEVICE` | 0 | 本地摄像头编号、RTSP/HTTP 视频流地址或视频文件路径 |
 | `SOP_CAMERA_DEVICES` | "" | 多摄像头源（逗号分隔的设备编号、视频流地址或厂商 URI） |
 | `SOP_CAMERA_ENABLED` | true | 设为 `false` 时仅运行 API，不访问摄像头设备 |
+| `SOP_CAMERA_LOOP_FILE` | false | 本地视频文件读到 EOF 后循环播放，仅对文件源生效 |
 | `SOP_CAMERA_RTSP_TRANSPORT` | "" | RTSP 传输方式：`tcp`、`udp`，留空使用 ffmpeg 默认 |
 | `SOP_CAMERA_RTSP_OPEN_TIMEOUT_SECONDS` | 10 | 通过 ffmpeg 生效的 RTSP 打开/读取超时 |
 | `SOP_CAMERA_FPS` | 15 | 采集帧率 |
@@ -508,7 +509,7 @@ steps:
 | `SOP_MODEL_PATH` | models/yolo26n.pt | YOLO 模型路径 |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | 检测置信度阈值 |
 | `SOP_INFERENCE_INTERVAL` | 0.5 | 推理间隔（秒） |
-| `SOP_INFERENCE_BACKEND` | torch | 检测器运行时：`torch` 或 `onnx` |
+| `SOP_INFERENCE_BACKEND` | torch | 检测器运行时：`torch`、`onnx`、`rknn`、`tensorrt` 或 `mock` |
 | `SOP_ONNX_MODEL_PATH` | models/yolo26n.onnx | ONNX 检测模型路径 |
 | `SOP_ONNX_CLASS_NAMES_PATH` | "" | 类名 sidecar（默认 `<model>.names.json`） |
 | `SOP_INFERENCE_PROVIDER` | CPUExecutionProvider | ONNX Runtime Provider |
@@ -539,6 +540,8 @@ steps:
 | `SOP_INITIAL_ADMIN_PASSWORD` | "" | 首次生产启动必须配置，首次登录后强制改密 |
 | `SOP_ADMIN_RECOVERY_PASSWORD` | "" | 仅用于恢复被禁用的旧默认管理员，至少 12 位且不得为 `admin123` |
 | `SOP_DEMO_MODE` | false | 显式演示模式，仅该模式允许文档中的演示凭据 |
+| `SOP_DEMO_REPEAT_SOP` | false | 演示模式下完成 SOP 后自动重启 |
+| `SOP_DEMO_REPEAT_DELAY_SECONDS` | 3 | 演示 SOP 完成后等待多久再重启（秒） |
 | `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | SQLAlchemy 连接串；PostgreSQL 使用 `postgresql+psycopg://user:pass@host/db` |
 | `SOP_BINDINGS_PATH` | sop_bindings.yaml | 摄像头/SOP 绑定文件 |
 | `SOP_WEBHOOK_URL` | "" | 可选的事件 Webhook 地址 |

@@ -6,6 +6,15 @@
         A password change is required before continuing.
       </p>
       <form @submit.prevent="handleSubmit">
+        <input
+          type="text"
+          name="username"
+          autocomplete="username"
+          :value="auth.user?.username || 'admin'"
+          class="sr-only"
+          tabindex="-1"
+          aria-hidden="true"
+        />
         <div class="mb-4">
           <label class="block text-sm font-medium text-gray-700 mb-1">Current Password</label>
           <input

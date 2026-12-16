@@ -65,12 +65,17 @@ def test_mock_backend_never_imports_ultralytics(monkeypatch):
     real_import = builtins.__import__
 
     def guarded_import(name, *args, **kwargs):
-        if name == "ultralytics":
+        if name == "ultralytics" or name.startswith("ultralytics."):
             raise AssertionError("mock backend must not import ultralytics")
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", guarded_import)
     detector = create_detector(_config())
     detector.load_model()
+    result = detector.detect(np.zeros((120, 160, 3), dtype=np.uint8))
 
     assert detector.is_mock is True
+    assert {item.class_name for item in result.detections} == {
+        "person",
+        "tool",
+    }

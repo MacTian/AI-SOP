@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     model_path: str = str(Path(__file__).parent.parent / "models" / "yolo26n.pt")
     confidence_threshold: float = 0.5
     inference_interval: float = 0.5  # seconds between inferences
-    inference_backend: str = "torch"  # torch or onnx
+    inference_backend: str = "torch"  # torch, onnx, rknn, tensorrt, or mock
     onnx_model_path: str = str(
         Path(__file__).parent.parent / "models" / "yolo26n.onnx"
     )

@@ -80,9 +80,30 @@ using var ticketJson = JsonDocument.Parse(
 var ticket = ticketJson.RootElement.GetProperty("ticket").GetString()
     ?? throw new InvalidOperationException("Missing websocket ticket");
 
-var websocketBase = baseUrl.StartsWith("https://", StringComparison.Ordinal)
-    ? "wss://" + baseUrl["https://".Length..]
-    : "ws://" + baseUrl["http://".Length..];
+var baseUri = new Uri(baseUrl, UriKind.Absolute);
+if (
+    baseUri.Scheme != Uri.UriSchemeHttp
+    && baseUri.Scheme != Uri.UriSchemeHttps
+)
+{
+    throw new InvalidOperationException(
+        "Base URL must use http:// or https://."
+    );
+}
+
+var websocketBuilder = new UriBuilder(baseUri)
+{
+    Scheme = baseUri.Scheme == Uri.UriSchemeHttps ? "wss" : "ws",
+    Path = "",
+    Query = "",
+    Fragment = "",
+};
+if (baseUri.IsDefaultPort)
+{
+    websocketBuilder.Port = -1;
+}
+var websocketBase = websocketBuilder.Uri
+    .GetLeftPart(UriPartial.Authority);
 var websocketUri = new Uri(
     $"{websocketBase}/ws?ticket={Uri.EscapeDataString(ticket)}"
 );
