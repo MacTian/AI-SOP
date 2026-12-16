@@ -53,3 +53,29 @@ def test_license_notice_covers_models_and_demo_assets():
         "demo.mp4",
     ):
         assert value in text
+
+
+def test_adoption_metrics_doc_contains_baseline_and_commands():
+    text = (ROOT / "docs" / "operations" / "adoption-metrics.md").read_text(
+        encoding="utf-8"
+    )
+
+    for value in (
+        "2026-12-16",
+        "31",
+        "15",
+        "48.4%",
+        "436",
+        "408",
+        "traffic/views",
+        "traffic/clones",
+        "deployment-feedback",
+        "v0.3.0",
+    ):
+        assert value in text
+
+
+def test_readmes_link_adoption_metrics():
+    for name in ("README.md", "README_zh.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert "docs/operations/adoption-metrics.md" in text

@@ -880,6 +880,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 - [Fork adaptation guide](docs/fork-adaptation.md)
 - [.NET 8 / C# HTTP and WebSocket integration](docs/integrations/dotnet-http-websocket.md)
 - [Third-party components and model notices](docs/third-party-notices.md)
+- [Adoption metrics and review baseline](docs/operations/adoption-metrics.md)
 - [Share a deployment report](https://github.com/MacTian/AI-SOP/issues/new?template=deployment-feedback.yml)
 - [Report a bug](https://github.com/MacTian/AI-SOP/issues/new?template=bug-report.yml)
 - [Report a security issue privately](SECURITY.md)
