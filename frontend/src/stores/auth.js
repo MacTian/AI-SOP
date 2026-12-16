@@ -52,9 +52,7 @@ export const useAuthStore = defineStore('auth', {
         current_password: currentPassword,
         new_password: newPassword,
       })
-      this.mustChangePassword = false
-      localStorage.removeItem('password_change_required')
-      await this.fetchUser()
+      this.logout()
     },
   },
 })

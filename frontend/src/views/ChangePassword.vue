@@ -74,7 +74,7 @@ async function handleSubmit() {
   loading.value = true
   try {
     await auth.changePassword(currentPassword.value, newPassword.value)
-    router.push('/')
+    router.push('/login')
   } catch (e) {
     error.value = e.response?.data?.detail || 'Password change failed'
   } finally {
