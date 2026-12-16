@@ -37,4 +37,19 @@ def create_detector(config=None) -> DetectorBackend:
 
         return TensorRtDetector(config=cfg)
 
+    if backend == "mock":
+        strict = bool(getattr(cfg, "inference_strict", True))
+        allow_mock = bool(getattr(cfg, "allow_mock_inference", False))
+        if strict:
+            raise RuntimeError(
+                "mock backend requires SOP_INFERENCE_STRICT=false"
+            )
+        if not allow_mock:
+            raise RuntimeError(
+                "mock backend requires SOP_ALLOW_MOCK_INFERENCE=true"
+            )
+        from backend.inference.mock_detector import MockDetector
+
+        return MockDetector(config=cfg)
+
     raise ValueError(f"Unsupported inference backend: {backend}")
