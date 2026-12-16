@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     app_name: str = "AI SOP Monitor"
     debug: bool = False
     demo_mode: bool = False
+    demo_repeat_sop: bool = False
+    demo_repeat_delay_seconds: float = 3.0
 
     # Camera
     camera_enabled: bool = True

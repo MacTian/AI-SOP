@@ -60,6 +60,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Copy backend code and migration tooling
 COPY backend/ backend/
 COPY sop_definitions/ sop_definitions/
+COPY scripts/generate_demo_video.py ./scripts/generate_demo_video.py
+COPY demo/ ./demo/
+RUN mkdir -p samples \
+    && python3 ./scripts/generate_demo_video.py \
+        --output ./samples/demo.mp4 \
+        --width 640 --height 360 --fps 12 --seconds 15
 COPY backend/inference/models/ backend/inference/models/
 COPY alembic.ini ./
 COPY alembic/ alembic/

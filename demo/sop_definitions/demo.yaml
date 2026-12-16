@@ -1,0 +1,28 @@
+sop_id: demo
+name: 离线演示 SOP
+version: "1.0"
+description: 使用固定 Mock 检测结果演示 SOP 状态推进
+max_total_duration: 600
+steps:
+  - step_id: detect_person
+    name: 检测操作员
+    description: 确认操作员已进入工位
+    order: 0
+    estimated_duration: 2
+    timeout: 30
+    rule:
+      expected_objects: ["person"]
+      min_confidence: 0.5
+      required_count: 1
+      confirm_frames: 6
+  - step_id: detect_tool
+    name: 确认工具
+    description: 确认操作员使用工具
+    order: 1
+    estimated_duration: 4
+    timeout: 30
+    rule:
+      expected_objects: ["tool"]
+      min_confidence: 0.5
+      required_count: 1
+      confirm_frames: 6

@@ -1,0 +1,3 @@
+bindings:
+  - camera_id: default
+    sop_id: demo

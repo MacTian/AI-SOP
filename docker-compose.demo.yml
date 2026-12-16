@@ -1,0 +1,30 @@
+services:
+  sop-monitor:
+    build:
+      context: .
+      args:
+        INFERENCE_BACKEND: mock
+    ports:
+      - "8000:8000"
+    volumes:
+      - sop-demo-db:/app/data
+    environment:
+      SOP_DEMO_MODE: "true"
+      SOP_CAMERA_ENABLED: "true"
+      SOP_CAMERA_DEVICE: /app/samples/demo.mp4
+      SOP_CAMERA_LOOP_FILE: "true"
+      SOP_STRICT_ORDER: "true"
+      SOP_DEMO_REPEAT_SOP: "true"
+      SOP_SOP_DIR: /app/demo/sop_definitions
+      SOP_INFERENCE_BACKEND: mock
+      SOP_INFERENCE_STRICT: "false"
+      SOP_ALLOW_MOCK_INFERENCE: "true"
+      SOP_BINDINGS_PATH: /app/demo/bindings.yaml
+      SOP_DATABASE_URL: sqlite:///./data/sop_monitor.db
+      SOP_CONFIDENCE_THRESHOLD: "0.5"
+      SOP_INFERENCE_INTERVAL: "0.5"
+      SOP_DEFAULT_CONFIRM_FRAMES: "2"
+    restart: "no"
+
+volumes:
+  sop-demo-db:

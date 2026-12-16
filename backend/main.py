@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 import numpy as np
 from contextlib import asynccontextmanager
 
@@ -192,6 +193,36 @@ def sync_sop_instances(
 
     for camera_id, sop_id in desired - existing:
         state_machine.start_sop(sops[sop_id], camera_id=camera_id)
+
+
+def restart_demo_sop_if_complete(
+    state_machine,
+    sops,
+    camera_id: str,
+    sop_id: str,
+    *,
+    demo_mode: bool,
+    repeat_demo_sop: bool,
+    repeat_delay_seconds: float = 3.0,
+    now: float | None = None,
+) -> bool:
+    """Restart a completed demo SOP after a visible completion pause."""
+    if not (demo_mode and repeat_demo_sop):
+        return False
+    instance = state_machine.get_instance(sop_id, camera_id=camera_id)
+    if instance is None or not instance.is_complete:
+        return False
+    if instance.completed_at is None:
+        return False
+    current_time = time.time() if now is None else now
+    if current_time - instance.completed_at < max(repeat_delay_seconds, 0.0):
+        return False
+    definition = sops.get(sop_id)
+    if definition is None:
+        return False
+    state_machine.start_sop(definition, camera_id=camera_id)
+    logger.info("Restarted demo SOP %s on camera %s", sop_id, camera_id)
+    return True
 
 
 def _broadcast(event_type: str, payload: dict):
@@ -563,6 +594,16 @@ async def lifespan(app: FastAPI):
                     _broadcast("sop_event", event.to_dict())
                 if alert:
                     _broadcast("alert", _alert_payload(alert))
+
+            restart_demo_sop_if_complete(
+                state_machine,
+                _sop_cache,
+                camera_id,
+                sop_id,
+                demo_mode=settings.demo_mode,
+                repeat_demo_sop=settings.demo_repeat_sop,
+                repeat_delay_seconds=settings.demo_repeat_delay_seconds,
+            )
 
         # Update top-3 candidates (include gesture info)
         for candidate in all_candidates:
