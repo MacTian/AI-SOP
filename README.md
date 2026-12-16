@@ -514,6 +514,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_CAMERA_DEVICE` | 0 | Local camera index, RTSP/HTTP stream URL, or video file path |
 | `SOP_CAMERA_DEVICES` | "" | Multi-camera sources (comma-separated device indices, stream URLs, or vendor URIs) |
 | `SOP_CAMERA_ENABLED` | true | Set `false` to run API-only without touching camera devices |
+| `SOP_CAMERA_LOOP_FILE` | false | Loop local video files at EOF; only applies to file sources |
 | `SOP_CAMERA_RTSP_TRANSPORT` | "" | RTSP transport: `tcp`, `udp`, or blank for ffmpeg default |
 | `SOP_CAMERA_RTSP_OPEN_TIMEOUT_SECONDS` | 10 | RTSP open/read timeout applied through ffmpeg |
 | `SOP_CAMERA_FPS` | 15 | Capture frame rate |
@@ -525,7 +526,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_MODEL_PATH` | models/yolo26n.pt | YOLO model path |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | Detection confidence threshold |
 | `SOP_INFERENCE_INTERVAL` | 0.5 | Inference interval (seconds) |
-| `SOP_INFERENCE_BACKEND` | torch | Detector runtime: `torch` or `onnx` |
+| `SOP_INFERENCE_BACKEND` | torch | Detector runtime: `torch`, `onnx`, `rknn`, `tensorrt`, or `mock` |
 | `SOP_ONNX_MODEL_PATH` | models/yolo26n.onnx | ONNX detector model path |
 | `SOP_ONNX_CLASS_NAMES_PATH` | "" | Class-name sidecar (defaults to `<model>.names.json`) |
 | `SOP_INFERENCE_PROVIDER` | CPUExecutionProvider | ONNX Runtime provider |
@@ -556,6 +557,8 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_INITIAL_ADMIN_PASSWORD` | "" | Required on first production startup; user must change it after login |
 | `SOP_ADMIN_RECOVERY_PASSWORD` | "" | Recovery-only password for a legacy default admin; at least 12 characters and not `admin123` |
 | `SOP_DEMO_MODE` | false | Explicit demo mode; only this mode permits the documented demo credentials |
+| `SOP_DEMO_REPEAT_SOP` | false | Restart a completed SOP automatically when in demo mode |
+| `SOP_DEMO_REPEAT_DELAY_SECONDS` | 3 | Delay before replaying a completed demo SOP, in seconds |
 | `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | SQLAlchemy URL; PostgreSQL uses `postgresql+psycopg://user:pass@host/db` |
 | `SOP_BINDINGS_PATH` | sop_bindings.yaml | Persistent camera/SOP binding file |
 | `SOP_WEBHOOK_URL` | "" | Optional signed event webhook URL |

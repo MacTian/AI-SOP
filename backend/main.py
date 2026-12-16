@@ -222,6 +222,14 @@ def restart_demo_sop_if_complete(
     if definition is None:
         return False
     state_machine.start_sop(definition, camera_id=camera_id)
+    _broadcast(
+        "sop_state",
+        {
+            "sop_id": sop_id,
+            "camera_id": camera_id,
+            "status": "restarted",
+        },
+    )
     logger.info("Restarted demo SOP %s on camera %s", sop_id, camera_id)
     return True
 

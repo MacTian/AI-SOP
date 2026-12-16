@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **执行状态（2026-12-16）：** 已完成并发布为 `v0.3.0`。执行证据与发布结果见第 10 节；后续非阻塞优化在独立跟进中维护。
+
 **Goal:** 在不新增核心视觉算法能力的前提下，把 AI-SOP 现有能力转化为“3 分钟能跑、可稳定 Fork、愿意反馈、能接入工业系统”的开源交付体验。
 
 **Architecture:** 保留严格的生产默认值。新增显式 `mock` 推理后端、文件视频循环和内置演示 SOP，使用独立 `docker-compose.demo.yml` 提供运行时无需摄像头、GPU 或公网下载模型的演示路径。生产 Compose 继续 fail-closed，通过 `.env` 注入管理员初始密码和签名密钥。版本、Release、Issue 模板、Fork 指南、.NET 接入示例、第三方许可说明和运营指标共同形成可重复的发布闭环。
@@ -2806,3 +2808,14 @@ Expected:
 - 版本号在 `backend/version.py`、`/health`、前端包和 CHANGELOG 中一致。
 - 新增链接均指向仓库内真实文件或 GitHub 上已经存在的入口。
 - 发布说明同时覆盖成功路径、失败路径、限制条件和回滚方式。
+
+## 10. 执行完成记录（2026-12-16）
+
+- 已在隔离 worktree 中按 Task 1 至 Task 8 执行，并在浏览器验收阶段补充改密后清除旧会话的前端修复。
+- 合并后的完整后端测试：`443 passed, 4 skipped`。
+- 前端验证：`npm ci`、`npm audit --audit-level=moderate`（0 漏洞）和 `npm run build` 全部通过。
+- Compose 验证：基础配置、USB override 和离线演示配置均通过。
+- 离线演示：容器构建成功，`/health` 返回 `0.3.0`、`camera_count=1`、`mode=mock`、`status=degraded`。
+- 浏览器验收：桌面与移动端无横向溢出；改密后无控制台错误；18 秒采样跨越 15 秒视频循环；SOP 在 50%/100% 间顺序推进并重播；刷新保持会话；History 加载 200 条记录。
+- GitHub Release：`v0.3.0`，包含 `ai-sop-v0.3.0-source.tar.gz` 和 `ai-sop-v0.3.0-frontend-static.tar.gz`：
+  https://github.com/MacTian/AI-SOP/releases/tag/v0.3.0

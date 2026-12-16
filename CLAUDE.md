@@ -86,13 +86,14 @@ bash scripts/run_frontend.sh
 | `SOP_CAMERA_ENABLED` | true | 设为 false 时仅运行 API |
 | `SOP_CAMERA_DEVICE` | 0 | 摄像头设备索引、流地址或厂商 URI |
 | `SOP_CAMERA_DEVICES` | "" | 多摄像头源（逗号分隔） |
+| `SOP_CAMERA_LOOP_FILE` | false | 本地视频文件 EOF 后循环，仅对文件源生效 |
 | `SOP_CAMERA_RTSP_TRANSPORT` | "" | RTSP 传输：tcp/udp/空 |
 | `SOP_CAMERA_RTSP_OPEN_TIMEOUT_SECONDS` | 10 | RTSP 打开/读取超时 |
 | `SOP_CAMERA_FPS` | 15 | 采集帧率 |
-| `SOP_MODEL_PATH` | models/yolov8n.pt | YOLO 模型路径 |
+| `SOP_MODEL_PATH` | models/yolo26n.pt | YOLO 模型路径 |
 | `SOP_CONFIDENCE_THRESHOLD` | 0.5 | 检测置信度阈值 |
 | `SOP_INFERENCE_INTERVAL` | 0.5 | 推理间隔（秒） |
-| `SOP_INFERENCE_BACKEND` | torch | 检测后端：`torch` 或 `onnx` |
+| `SOP_INFERENCE_BACKEND` | torch | 检测后端：`torch`、`onnx`、`rknn`、`tensorrt` 或 `mock` |
 | `SOP_ONNX_MODEL_PATH` | models/yolo26n.onnx | ONNX 模型路径 |
 | `SOP_ONNX_CLASS_NAMES_PATH` | "" | 类名 sidecar，默认 `<model>.names.json` |
 | `SOP_INFERENCE_PROVIDER` | CPUExecutionProvider | ONNX Runtime Provider |
@@ -108,6 +109,8 @@ bash scripts/run_frontend.sh
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | JWT 过期时间 |
 | `SOP_INITIAL_ADMIN_PASSWORD` | "" | 首次生产启动必须配置，首次登录强制改密 |
 | `SOP_DEMO_MODE` | false | 仅显式开启的演示模式允许 `admin123` |
+| `SOP_DEMO_REPEAT_SOP` | false | 演示模式下完成 SOP 后自动重启 |
+| `SOP_DEMO_REPEAT_DELAY_SECONDS` | 3 | 演示 SOP 完成后等待多久再重启（秒） |
 | `SOP_INTEGRATION_ACK_TOKEN` | "" | ack API 的设备 token（可选） |
 | `SOP_DATABASE_URL` | sqlite:///./sop_monitor.db | 数据库连接串（PostgreSQL: `postgresql+psycopg://...`） |
 

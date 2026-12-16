@@ -7,6 +7,7 @@ from pathlib import Path
 import cv2
 import yaml
 
+from backend import main as main_module
 from backend.extractor.event import SopEvent
 from backend.main import restart_demo_sop_if_complete
 from backend.sop.schema import SopDefinition, SopStep, StepRule
@@ -134,7 +135,7 @@ def test_demo_sop_progresses_one_step_at_a_time():
     assert instance.is_complete is True
 
 
-def test_demo_sop_restarts_only_after_explicit_opt_in():
+def test_demo_sop_restarts_only_after_explicit_opt_in(monkeypatch):
     sop = SopDefinition(
         sop_id="demo",
         name="Demo",
@@ -156,19 +157,39 @@ def test_demo_sop_restarts_only_after_explicit_opt_in():
     assert instance.is_complete is True
     completed_at = instance.completed_at
     assert completed_at is not None
+    broadcasts = []
+    monkeypatch.setattr(
+        main_module,
+        "_broadcast",
+        lambda event_type, payload: broadcasts.append((event_type, payload)),
+    )
 
-    disabled = restart_demo_sop_if_complete(
+    disabled_by_demo_mode = restart_demo_sop_if_complete(
+        engine,
+        {"demo": sop},
+        "default",
+        "demo",
+        demo_mode=False,
+        repeat_demo_sop=True,
+        repeat_delay_seconds=0.0,
+        now=completed_at + 10,
+    )
+    assert disabled_by_demo_mode is False
+    assert engine.get_instance("demo", camera_id="default") is instance
+
+    disabled_before_delay = restart_demo_sop_if_complete(
         engine,
         {"demo": sop},
         "default",
         "demo",
         demo_mode=True,
-        repeat_demo_sop=False,
-        repeat_delay_seconds=0.0,
-        now=completed_at + 10,
+        repeat_demo_sop=True,
+        repeat_delay_seconds=3.0,
+        now=completed_at + 2.9,
     )
-    assert disabled is False
+    assert disabled_before_delay is False
     assert engine.get_instance("demo", camera_id="default") is instance
+    assert broadcasts == []
 
     restarted = restart_demo_sop_if_complete(
         engine,
@@ -177,8 +198,18 @@ def test_demo_sop_restarts_only_after_explicit_opt_in():
         "demo",
         demo_mode=True,
         repeat_demo_sop=True,
-        repeat_delay_seconds=0.0,
-        now=completed_at + 10,
+        repeat_delay_seconds=3.0,
+        now=completed_at + 3.0,
     )
     assert restarted is True
     assert engine.get_instance("demo", camera_id="default").is_complete is False
+    assert broadcasts == [
+        (
+            "sop_state",
+            {
+                "sop_id": "demo",
+                "camera_id": "default",
+                "status": "restarted",
+            },
+        )
+    ]

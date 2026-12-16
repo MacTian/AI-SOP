@@ -35,6 +35,8 @@ def test_dotnet_guide_matches_backend_contracts():
         "/ws?ticket=",
         "X-AI-SOP-Ack-Token",
         "ClientWebSocket",
+        "UriBuilder",
+        "Uri.UriSchemeHttps",
     )
     for value in required:
         assert value in text
@@ -79,3 +81,15 @@ def test_readmes_link_adoption_metrics():
     for name in ("README.md", "README_zh.md"):
         text = (ROOT / name).read_text(encoding="utf-8")
         assert "docs/operations/adoption-metrics.md" in text
+
+
+def test_configuration_docs_list_loop_demo_and_all_backends():
+    for name in ("README.md", "README_zh.md", "CLAUDE.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert "SOP_INFERENCE_BACKEND" in text
+        assert "`mock`" in text
+        assert "`rknn`" in text
+        assert "`tensorrt`" in text
+        assert "`SOP_CAMERA_LOOP_FILE`" in text
+        assert "`SOP_DEMO_REPEAT_SOP`" in text
+        assert "`SOP_DEMO_REPEAT_DELAY_SECONDS`" in text
