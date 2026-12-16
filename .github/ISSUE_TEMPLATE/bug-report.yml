@@ -1,0 +1,58 @@
+name: Bug 报告
+description: 报告可复现的功能、API、前端或部署问题
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        不要粘贴密码、Token、Cookie、内网地址或含敏感信息的截图。
+
+  - type: input
+    id: summary
+    attributes:
+      label: 问题摘要
+      placeholder: 一句话描述预期和实际结果
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 启动方式
+        2. 摄像头或视频源
+        3. SOP 和规则
+        4. 触发操作
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: 环境与版本
+      description: 版本号、操作系统、Python/Node/浏览器和推理后端
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 脱敏日志
+      render: shell
+    validations:
+      required: false

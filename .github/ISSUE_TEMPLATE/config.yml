@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 3 分钟离线演示
+    url: https://github.com/MacTian/AI-SOP/blob/main/README_zh.md
+    about: 首次启动前先确认演示模式和快速开始步骤
+  - name: 部署与边缘推理文档
+    url: https://github.com/MacTian/AI-SOP/tree/main/docs/deployment
+    about: 查看 PostgreSQL、边缘推理和管理员恢复说明

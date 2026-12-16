@@ -822,6 +822,12 @@ outbox_events、audit_events 以及追加式审计触发器。SQLite 试点模�
 
 ## 参与贡献
 
+提交代码前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+- [提交部署反馈](https://github.com/MacTian/AI-SOP/issues/new?template=deployment-feedback.yml)
+- [报告 Bug](https://github.com/MacTian/AI-SOP/issues/new?template=bug-report.yml)
+- [私下报告安全问题](SECURITY.md)
+
 欢迎提交 Issues、功能建议、SOP 示例、部署经验和 Pull Request。
 
 - **给项目点一个 Star**，让更多开发者发现它：[Star AI SOP Monitor](https://github.com/MacTian/AI-SOP/stargazers)

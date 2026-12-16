@@ -1,0 +1,84 @@
+name: 部署反馈
+description: 报告 Docker、本地、工业现场或 Fork 后的运行结果
+title: "[部署] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请删除密码、Token、Cookie、内网地址和敏感画面。
+        如果使用 AI-SOP 源码二次修改，请说明 Fork 版本或提交号。
+
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: 部署方式
+      options:
+        - Docker 离线演示
+        - Docker 本地或工位试点
+        - 本地 Python + SPA
+        - 本地开发模式
+        - Fork 后二次开发
+    validations:
+      required: true
+
+  - type: input
+    id: hardware
+    attributes:
+      label: 硬件与系统
+      description: CPU/GPU/NPU、内存、操作系统和摄像头类型
+      placeholder: Ubuntu 24.04, CPU only, RTSP camera
+    validations:
+      required: true
+
+  - type: dropdown
+    id: inference
+    attributes:
+      label: 推理后端
+      options:
+        - torch
+        - onnx
+        - rknn
+        - tensorrt
+        - mock
+        - 未启动或不确定
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 从干净环境开始的命令和操作
+      placeholder: |
+        git switch --detach v0.3.0
+        cp .env.example .env
+        docker compose up --build
+    validations:
+      required: true
+
+  - type: textarea
+    id: health
+    attributes:
+      label: /health 输出
+      description: 删除敏感字段后粘贴脱敏 JSON
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志或截图
+      description: 只粘贴与问题相关的脱敏日志
+      render: shell
+    validations:
+      required: false
+
+  - type: textarea
+    id: adaptation
+    attributes:
+      label: Fork 改动摘要
+      description: 仅 Fork 或二次开发时填写
+      render: text
+    validations:
+      required: false

@@ -1,0 +1,64 @@
+"""Contributor and issue template contract tests."""
+
+from pathlib import Path
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_required_community_files_exist():
+    required = (
+        ".github/ISSUE_TEMPLATE/config.yml",
+        ".github/ISSUE_TEMPLATE/deployment-feedback.yml",
+        ".github/ISSUE_TEMPLATE/bug-report.yml",
+        ".github/pull_request_template.md",
+        "CONTRIBUTING.md",
+        "SECURITY.md",
+    )
+    for name in required:
+        assert (ROOT / name).is_file(), name
+
+
+def test_deployment_feedback_captures_environment_and_health():
+    form = yaml.safe_load(
+        (ROOT / ".github" / "ISSUE_TEMPLATE" / "deployment-feedback.yml")
+        .read_text(encoding="utf-8")
+    )
+    field_ids = {
+        field.get("id")
+        for field in form["body"]
+        if field.get("id")
+    }
+
+    assert form["name"] == "部署反馈"
+    assert {
+        "deployment",
+        "hardware",
+        "inference",
+        "steps",
+        "health",
+        "logs",
+    } <= field_ids
+    serialized = str(form)
+    assert "密码" in serialized
+    assert "Token" in serialized
+
+
+def test_contribution_docs_include_verification_and_private_security_path():
+    contributing = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+
+    assert "python3 -m pytest -q" in contributing
+    assert "npm run build" in contributing
+    assert "Security Advisories" in security
+    assert "公开 Issue" in security
+
+
+def test_readme_links_feedback_and_contributing():
+    for name in ("README.md", "README_zh.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert "CONTRIBUTING.md" in text
+        assert "deployment-feedback.yml" in text
+        assert "SECURITY.md" in text
