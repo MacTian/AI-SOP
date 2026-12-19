@@ -133,6 +133,11 @@ class OutboxWorker:
     def _deliver_row(self, db: Session, row: OutboxEvent) -> None:
         payload = dict(row.payload or {})
         payload["event_id"] = row.event_id
+        if not getattr(self.dispatcher, "configured", True):
+            row.status = "unconfigured"
+            row.last_error = "no external sinks configured"
+            db.commit()
+            return
         delivered, errors = self.dispatcher.deliver_once(
             row.event_type,
             payload,
@@ -190,6 +195,12 @@ class OutboxWorker:
                 .scalar()
                 or 0
             )
+            unconfigured = (
+                db.query(func.count(OutboxEvent.id))
+                .filter(OutboxEvent.status == "unconfigured")
+                .scalar()
+                or 0
+            )
             oldest = (
                 db.query(func.min(OutboxEvent.created_at_epoch))
                 .filter(OutboxEvent.status == "pending")
@@ -201,8 +212,15 @@ class OutboxWorker:
             store_failures = _store_failures
             last_store_error = _last_store_error
         return {
+            "configured": bool(getattr(self.dispatcher, "configured", True)),
+            "status": (
+                "ok"
+                if getattr(self.dispatcher, "configured", True)
+                else "unconfigured"
+            ),
             "pending": pending,
             "dead": dead,
+            "unconfigured": unconfigured,
             "oldest_pending_age_seconds": (
                 round(max(now - oldest, 0.0), 3)
                 if oldest is not None

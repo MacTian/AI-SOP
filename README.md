@@ -716,8 +716,13 @@ export SOP_INTEGRATION_ACK_TOKEN=device-secret   # on the monitor service
 python -m bridge.main
 ```
 
-With Docker: `docker compose --profile bridge up`. The monitor service must
-set `SOP_MQTT_BROKER` so events reach the bridge. Each event is written once:
+With Docker: `docker compose --profile bridge up`. Compose starts the bundled
+`sop-broker` and connects the monitor and bridge on the Compose network; set
+`SOP_MQTT_BROKER` in `.env` to point at an external broker instead. Production
+Compose passes the documented runtime variables through `env_file: .env` and
+persists bindings, dead letters, datasets, and trained models in the
+`sop-runtime`, `sop-datasets`, and `sop-trained-models` volumes. Back up those
+volumes before recreating containers or upgrading images. Each event is written once:
 the bridge deduplicates by `event_id`, tracks pending acks, and posts
 `acked` or `timeout` exactly once; write failures after retries are reported
 as `failed`. If the PLC keeps its ack tag at `1` until the next event, set

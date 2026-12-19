@@ -688,8 +688,11 @@ export SOP_INTEGRATION_ACK_TOKEN=device-secret   # 监控服务侧
 python -m bridge.main
 ```
 
-Docker：`docker compose --profile bridge up`。监控服务需设置
-`SOP_MQTT_BROKER` 才能把事件发到 bridge。每个事件只写一次：bridge 按
+Docker：`docker compose --profile bridge up`。Compose 会启动内置 `sop-broker`，并让监控服务与
+bridge 通过容器网络通信；如需连接外部 Broker，在 `.env` 中覆盖 `SOP_MQTT_BROKER`。生产
+Compose 通过 `env_file: .env` 把文档列出的运行时变量传入容器，并用 `sop-runtime`、
+`sop-datasets`、`sop-trained-models` 卷持久化绑定、死信、数据集和训练模型；重建容器或升级镜像前
+仍应按部署规范备份这些卷。每个事件只写一次：bridge 按
 `event_id` 去重、跟踪 pending ack，并只回写一次 `acked` 或 `timeout`；
 重试后仍写失败会上报 `failed`。若 PLC 的 ack tag 在确认后保持为 `1`，
 在 mapping 上设置 `ack_mode: edge`，bridge 会在写入下一状态前先复位它。

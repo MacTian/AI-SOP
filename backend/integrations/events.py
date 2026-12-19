@@ -190,12 +190,16 @@ class EventDispatcher:
             for sink in sinks
         ]
 
+    @property
+    def configured(self) -> bool:
+        return bool(self._workers)
+
     def emit(self, event_type: str, payload: dict) -> bool:
         # Assign identity once at fan-out so retries, replays, and every sink
         # observe the same event_id.
         payload.setdefault("event_id", uuid4().hex)
         if not self._workers:
-            return True
+            return False
         results = [
             worker.enqueue(event_type, payload)
             for worker in self._workers
@@ -221,6 +225,8 @@ class EventDispatcher:
     ) -> tuple[bool, list[str]]:
         """Synchronously attempt every configured sink once."""
         payload.setdefault("event_id", uuid4().hex)
+        if not self._workers:
+            return False, ["no external sinks configured"]
         errors = []
         for worker in self._workers:
             try:
@@ -232,6 +238,8 @@ class EventDispatcher:
     def status(self) -> dict:
         sinks = [worker.status() for worker in self._workers]
         return {
+            "configured": self.configured,
+            "status": "ok" if self.configured else "unconfigured",
             "sink_names": [sink["name"] for sink in sinks],
             "delivery_count": sum(sink["delivered"] for sink in sinks),
             "failure_count": sum(sink["dead_lettered"] for sink in sinks),

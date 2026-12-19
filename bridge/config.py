@@ -49,14 +49,26 @@ def load_config(path: str | Path | None = None) -> BridgeConfig:
     modbus = data.get("modbus") or {}
 
     config = BridgeConfig(
-        mqtt_host=mqtt.get("host", "localhost"),
-        mqtt_port=int(mqtt.get("port", 1883)),
-        mqtt_topic=mqtt.get("topic", "ai-sop/events"),
+        mqtt_host=os.environ.get(
+            "BRIDGE_MQTT_HOST",
+            mqtt.get("host", "localhost"),
+        ),
+        mqtt_port=int(os.environ.get(
+            "BRIDGE_MQTT_PORT",
+            mqtt.get("port", 1883),
+        )),
+        mqtt_topic=os.environ.get(
+            "BRIDGE_MQTT_TOPIC",
+            mqtt.get("topic", "ai-sop/events"),
+        ),
         mqtt_client_id=mqtt.get("client_id", "ai-sop-bridge"),
         mqtt_clean_session=bool(mqtt.get("clean_session", False)),
         mqtt_username=mqtt.get("username", ""),
         mqtt_password=mqtt.get("password", ""),
-        backend_url=backend.get("url", "http://localhost:8000"),
+        backend_url=os.environ.get(
+            "BRIDGE_BACKEND_URL",
+            backend.get("url", "http://localhost:8000"),
+        ),
         ack_token=os.environ.get(
             "BRIDGE_ACK_TOKEN", backend.get("ack_token", "")
         ),

@@ -57,6 +57,26 @@ def build_processor(config) -> BridgeProcessor:
     )
 
 
+def is_sop_event_envelope(envelope: object) -> bool:
+    """Accept only SOP events, not alerts sharing the monitor topic."""
+    return bool(
+        isinstance(envelope, dict)
+        and envelope.get("event_type") == "sop_event"
+        and isinstance(envelope.get("payload"), dict)
+    )
+
+
+def create_mqtt_client(config):
+    """Create a paho-mqtt v2 client with explicit callback API version."""
+    import paho.mqtt.client as mqtt
+
+    return mqtt.Client(
+        callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+        client_id=config.mqtt_client_id,
+        clean_session=config.mqtt_clean_session,
+    )
+
+
 def main() -> int:
     logging.basicConfig(
         level=logging.INFO,
@@ -65,12 +85,7 @@ def main() -> int:
     config = load_config()
     processor = build_processor(config)
 
-    import paho.mqtt.client as mqtt
-
-    client = mqtt.Client(
-        client_id=config.mqtt_client_id,
-        clean_session=config.mqtt_clean_session,
-    )
+    client = create_mqtt_client(config)
     if config.mqtt_username:
         client.username_pw_set(
             config.mqtt_username, config.mqtt_password or ""
@@ -79,13 +94,15 @@ def main() -> int:
     def on_message(_client, _userdata, message):
         try:
             envelope = json.loads(message.payload.decode("utf-8"))
+            if not is_sop_event_envelope(envelope):
+                logger.debug("Ignoring non-SOP event on shared MQTT topic")
+                return
             payload = envelope.get("payload")
-            if isinstance(payload, dict):
-                accepted = processor.handle_event(payload)
-                if accepted:
-                    logger.info(
-                        f"Wrote tag for event {payload.get('event_id')}"
-                    )
+            accepted = processor.handle_event(payload)
+            if accepted:
+                logger.info(
+                    f"Wrote tag for event {payload.get('event_id')}"
+                )
         except Exception:
             logger.exception("Failed to process bridge event")
 

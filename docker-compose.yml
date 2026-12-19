@@ -1,12 +1,17 @@
 services:
   sop-monitor:
     build: .
+    env_file:
+      - .env
     ports:
       - "8000:8000"
     volumes:
       - ./sop_definitions:/app/sop_definitions
       - ./screenshots:/app/screenshots
       - sop-db:/app/data
+      - sop-runtime:/app/runtime
+      - sop-datasets:/app/datasets
+      - sop-trained-models:/app/trained_models
     environment:
       SOP_CAMERA_ENABLED: "${SOP_CAMERA_ENABLED:-true}"
       SOP_CAMERA_DEVICE: "${SOP_CAMERA_DEVICE:-0}"
@@ -17,6 +22,19 @@ services:
       SOP_DEFAULT_CONFIRM_FRAMES: "${SOP_DEFAULT_CONFIRM_FRAMES:-3}"
       SOP_INITIAL_ADMIN_PASSWORD: "${SOP_INITIAL_ADMIN_PASSWORD:-}"
       SOP_SECRET_KEY: "${SOP_SECRET_KEY:-}"
+      # Persist runtime state outside the container's ephemeral filesystem.
+      SOP_BINDINGS_PATH: "/app/runtime/sop_bindings.yaml"
+      SOP_DEAD_LETTER_PATH: "/app/runtime/dead_letters.jsonl"
+      SOP_MODELS_DIR: "/app/trained_models"
+      # The bundled broker keeps --profile bridge and the default stack aligned.
+      SOP_MQTT_BROKER: "${SOP_MQTT_BROKER:-sop-broker}"
+      SOP_INTEGRATION_ACK_TOKEN: "${SOP_INTEGRATION_ACK_TOKEN:-}"
+    restart: unless-stopped
+
+  sop-broker:
+    image: eclipse-mosquitto:2.0
+    volumes:
+      - ./bridge/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
     restart: unless-stopped
 
   sop-bridge:
@@ -25,15 +43,22 @@ services:
       dockerfile: bridge/Dockerfile
     profiles: ["bridge"]
     environment:
-      - BRIDGE_CONFIG=/app/bridge/config.yaml
-      - BRIDGE_ACK_TOKEN=${SOP_INTEGRATION_ACK_TOKEN:-}
-      - BRIDGE_STATE_PATH=/app/bridge/state/bridge-state.db
+      BRIDGE_CONFIG: /app/bridge/config.yaml
+      BRIDGE_ACK_TOKEN: "${SOP_INTEGRATION_ACK_TOKEN:-}"
+      BRIDGE_STATE_PATH: /app/bridge/state/bridge-state.db
+      BRIDGE_MQTT_HOST: "${BRIDGE_MQTT_HOST:-sop-broker}"
+      BRIDGE_MQTT_PORT: "${SOP_MQTT_PORT:-1883}"
+      BRIDGE_BACKEND_URL: "${BRIDGE_BACKEND_URL:-http://sop-monitor:8000}"
     volumes:
       - ./bridge/config.yaml:/app/bridge/config.yaml:ro
       - ./bridge/state:/app/bridge/state
     depends_on:
       - sop-monitor
+      - sop-broker
     restart: unless-stopped
 
 volumes:
   sop-db:
+  sop-runtime:
+  sop-datasets:
+  sop-trained-models:
