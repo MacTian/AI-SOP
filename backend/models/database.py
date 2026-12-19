@@ -67,6 +67,7 @@ def init_db():
     """Create all tables defined via Base metadata."""
     # Import all models so they register with Base
     from backend.models import (  # noqa: F401
+        alert,
         audit,
         integration_ack,
         media_ticket,

@@ -26,6 +26,7 @@ from backend.sop.state_machine import StateMachineEngine, StepStatus
 from backend.sop.sop_manager import SopManager
 from backend.sop.bindings import BindingManager
 from backend.alert.manager import AlertManager
+from backend.alert.store import AlertStore
 from backend.training.session import TrainingSession
 from backend.training.analyzer import StepAnalyzer
 from backend.inference.lstm_trainer import LstmTrainer
@@ -362,7 +363,7 @@ async def lifespan(app: FastAPI):
     model_manager = ModelManager(lambda: create_detector())
     yolo_training_api.set_model_manager(model_manager)
     state_machine = StateMachineEngine(strict_order=settings.strict_order)
-    alert_manager = AlertManager()
+    alert_manager = AlertManager(store=AlertStore(SessionLocal))
     rule_engine = RuleEngine()
     dead_letter_store = DeadLetterStore(settings.dead_letter_path)
     event_dispatcher = build_event_dispatcher(

@@ -44,8 +44,9 @@ class Alert:
 class AlertManager:
     """Manages alerts with deduplication, escalation, and configurable rules."""
 
-    def __init__(self, cooldown: int | None = None):
+    def __init__(self, cooldown: int | None = None, store=None):
         self._cooldown = cooldown or settings.alert_cooldown
+        self._store = store
         self._alerts: list[Alert] = []
         self._last_alert_time: dict[str, float] = {}
         self._repeat_counts: dict[str, int] = {}  # key -> count
@@ -53,6 +54,16 @@ class AlertManager:
         self._on_alert_callback = None
         self._counter = 0
         self._lock = threading.RLock()
+        if self._store is not None:
+            self._rules = {
+                f"{rule.sop_id}:{rule.step_id}": rule
+                for rule in self._store.list_rules()
+            }
+            self._alerts = self._store.list_alerts()
+            self._counter = max(
+                self._store.next_alert_number() - 1,
+                0,
+            )
 
     def set_callback(self, callback):
         """Register callback for new alerts: callback(Alert)."""
@@ -63,12 +74,16 @@ class AlertManager:
         """Add or update an alert rule."""
         with self._lock:
             key = f"{rule.sop_id}:{rule.step_id}"
+            if self._store is not None:
+                self._store.save_rule(rule)
             self._rules[key] = rule
             logger.info(f"Alert rule set: {key} -> {rule.level}")
 
     def remove_rule(self, sop_id: str, step_id: str):
         """Remove an alert rule."""
         with self._lock:
+            if self._store is not None:
+                self._store.delete_rule(sop_id, step_id)
             self._rules.pop(f"{sop_id}:{step_id}", None)
 
     def get_rules(self) -> list[dict]:
@@ -133,6 +148,8 @@ class AlertManager:
             repeat_count=self._repeat_counts.get(key, 1),
         )
 
+        if self._store is not None:
+            self._store.add_alert(alert)
         self._alerts.append(alert)
         self._last_alert_time[key] = now
         logger.warning(f"Alert [{level}]: {alert.message}")
@@ -148,6 +165,11 @@ class AlertManager:
     def get_recent_alerts(self, limit: int = 50) -> list[dict]:
         """Return recent alerts as dicts."""
         with self._lock:
+            alerts = (
+                self._store.recent_alerts(limit=limit)
+                if self._store is not None
+                else self._alerts[-limit:]
+            )
             return [
                 {
                     "alert_id": a.alert_id,
@@ -161,27 +183,37 @@ class AlertManager:
                     "acknowledged": a.acknowledged,
                     "repeat_count": a.repeat_count,
                 }
-                for a in self._alerts[-limit:]
+                for a in alerts
             ]
 
     def acknowledge(self, alert_id: str) -> bool:
         """Acknowledge an alert by ID."""
         with self._lock:
+            persisted = (
+                self._store.acknowledge(alert_id)
+                if self._store is not None
+                else False
+            )
             for a in self._alerts:
                 if a.alert_id == alert_id:
                     a.acknowledged = True
                     return True
-            return False
+            return persisted
 
     def acknowledge_all(self) -> int:
         """Acknowledge all unacknowledged alerts. Returns count."""
         with self._lock:
+            persisted_count = (
+                self._store.acknowledge_all()
+                if self._store is not None
+                else 0
+            )
             count = 0
             for a in self._alerts:
                 if not a.acknowledged:
                     a.acknowledged = True
                     count += 1
-            return count
+            return persisted_count if self._store is not None else count
 
     def _determine_level(self, event: SopEvent) -> str | None:
         """Determine alert level from event. Returns None if no alert needed."""
