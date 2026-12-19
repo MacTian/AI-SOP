@@ -22,7 +22,7 @@ from backend.inference.engine import InferenceEngine
 from backend.inference.model_manager import ModelManager
 from backend.extractor.rule_engine import RuleEngine
 from backend.extractor.event import SopEvent
-from backend.sop.state_machine import StateMachineEngine
+from backend.sop.state_machine import StateMachineEngine, StepStatus
 from backend.sop.sop_manager import SopManager
 from backend.sop.bindings import BindingManager
 from backend.alert.manager import AlertManager
@@ -159,6 +159,29 @@ def _save_record(
         return False
     finally:
         db.close()
+
+
+def _transition_event(event: SopEvent, transition) -> SopEvent:
+    """Build the persistable/publishable event for one state transition."""
+    details = dict(event.details or {})
+    details["transition"] = {
+        "from": transition.previous_status.value,
+        "to": transition.new_status.value,
+        "reason": transition.reason,
+    }
+    details["source_event_id"] = event.event_id
+    effective = SopEvent(
+        sop_id=event.sop_id,
+        step_id=event.step_id,
+        step_name=event.step_name,
+        status=transition.new_status.value,
+        confidence=event.confidence,
+        details=details,
+        camera_id=transition.camera_id,
+        timestamp=event.timestamp,
+    )
+    effective.details["event_id"] = effective.event_id
+    return effective
 
 
 def sync_sop_instances(
@@ -535,52 +558,44 @@ async def lifespan(app: FastAPI):
                             "temporal_confidence": temporal_prediction.confidence,
                         })
 
-            state_changes = state_machine.process_frame(
+            _, transitions = state_machine.process_frame_with_transitions(
                 camera_id,
                 sop_id,
                 events,
             )
+            transition_by_step = {
+                transition.step_id: transition
+                for transition in transitions
+            }
             for event in events:
                 event.camera_id = camera_id
-                state_changed = state_changes.get(event.step_id, False)
-                alert = alert_manager.process_event(event)
-                metrics.record_event(camera_id, event.status)
+                transition = transition_by_step.get(event.step_id)
+                if (
+                    transition is None
+                    or transition.new_status is StepStatus.ACTIVE
+                ):
+                    continue
+
+                effective_event = _transition_event(event, transition)
+                alert = alert_manager.process_event(effective_event)
+                metrics.record_event(camera_id, effective_event.status)
 
                 # Save screenshot for important state changes
                 screenshot_path = None
-                if state_changed and event.status == "detected":
-                    instance = state_machine.get_instance(
-                        event.sop_id,
+                if transition.new_status is StepStatus.COMPLETED:
+                    from backend.api.video import save_screenshot
+                    screenshot_path = save_screenshot(
+                        effective_event.sop_id,
+                        effective_event.step_id,
+                        "completed",
                         camera_id=camera_id,
                     )
-                    if instance:
-                        step_status = instance.step_statuses.get(event.step_id)
-                        if step_status and step_status.value == "completed":
-                            from backend.api.video import save_screenshot
-                            screenshot_path = save_screenshot(
-                                event.sop_id,
-                                event.step_id,
-                                "completed",
-                                camera_id=camera_id,
-                            )
 
                 outbox_messages = []
-                external_payload = None
-                if state_changed:
-                    external_payload = event.to_dict()
-                    external_payload["state_changed"] = True
-                    instance = state_machine.get_instance(
-                        event.sop_id,
-                        camera_id=camera_id,
-                    )
-                    if instance:
-                        step_status = instance.step_statuses.get(event.step_id)
-                        external_payload["step_status"] = (
-                            step_status.value if step_status else None
-                        )
-                    outbox_messages.append(
-                        ("sop_event", external_payload)
-                    )
+                external_payload = effective_event.to_dict()
+                external_payload["state_changed"] = True
+                external_payload["step_status"] = effective_event.status
+                outbox_messages.append(("sop_event", external_payload))
                 if alert:
                     outbox_messages.append(("alert", {
                         "alert_id": alert.alert_id,
@@ -594,13 +609,12 @@ async def lifespan(app: FastAPI):
                     }))
 
                 _save_record(
-                    event,
+                    effective_event,
                     screenshot_path,
                     outbox_messages=outbox_messages,
                 )
 
-                if state_changed:
-                    _broadcast("sop_event", event.to_dict())
+                _broadcast("sop_event", effective_event.to_dict())
                 if alert:
                     _broadcast("alert", _alert_payload(alert))
 
