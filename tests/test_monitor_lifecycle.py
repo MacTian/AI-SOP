@@ -162,6 +162,7 @@ def test_timeout_sweep_emits_event_and_alert(client, auth_headers, no_background
     _create_sop(client, auth_headers, sop_id, step_timeout=0)
     try:
         client.post(f"/api/monitor/start/{sop_id}", headers=auth_headers)
+        time.sleep(0.01)
 
         emitted = main_mod._process_timeouts()
         matching = [(e, a) for e, a in emitted if e.sop_id == sop_id]
