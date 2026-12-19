@@ -4,6 +4,7 @@ import asyncio
 import logging
 import os
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -31,6 +32,7 @@ _inference_engine = None
 _multi_camera = None
 
 SCREENSHOTS_DIR = Path(__file__).parent.parent.parent / "screenshots"
+_media_revalidate_seconds = 1.0
 
 
 def get_media_user(
@@ -41,7 +43,12 @@ def get_media_user(
 ):
     """Authorize media via Authorization header or a scoped single-use ticket."""
     if bearer_token:
-        return _get_user_from_token(bearer_token, db)
+        user = _get_user_from_token(bearer_token, db)
+        request.state.media_user_id = user.id
+        request.state.media_token_version = int(
+            getattr(user, "token_version", 0) or 0
+        )
+        return user
     if not ticket:
         raise HTTPException(status_code=401, detail="Missing media ticket")
 
@@ -63,6 +70,10 @@ def get_media_user(
     )
     if user is None:
         raise HTTPException(status_code=401, detail="Invalid media ticket")
+    request.state.media_user_id = user.id
+    request.state.media_token_version = int(
+        getattr(user, "token_version", 0) or 0
+    )
     return user
 
 
@@ -108,12 +119,33 @@ def _make_placeholder_frame(width=640, height=480, text="No Camera"):
     return buf.tobytes()
 
 
-async def generate_mjpeg():
+def _media_session_valid(user_id: int, token_version: int) -> bool:
+    from backend.api.auth import is_session_valid
+    from backend.models.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        return is_session_valid(db, user_id, token_version)
+    finally:
+        db.close()
+
+
+async def generate_mjpeg(
+    user_id: int | None = None,
+    token_version: int | None = None,
+):
     """Generate MJPEG stream with detection boxes overlaid."""
     import cv2
 
     no_cam_sent = False
+    last_session_check = float("-inf")
     while True:
+        if user_id is not None and token_version is not None:
+            now = time.monotonic()
+            if now - last_session_check >= _media_revalidate_seconds:
+                if not _media_session_valid(user_id, token_version):
+                    return
+                last_session_check = now
         if _capture is None or not _capture.is_running:
             # Send a placeholder frame so the browser <img> tag gets data
             jpeg_bytes = _make_placeholder_frame(text="Camera Unavailable")
@@ -166,10 +198,16 @@ async def generate_mjpeg():
 
 
 @router.get("/video/stream")
-async def video_stream(_user=Depends(get_media_user)):
+async def video_stream(
+    request: Request,
+    _user=Depends(get_media_user),
+):
     """MJPEG video stream endpoint. Viewable in browser <img> tag."""
     return StreamingResponse(
-        generate_mjpeg(),
+        generate_mjpeg(
+            user_id=getattr(request.state, "media_user_id", None),
+            token_version=getattr(request.state, "media_token_version", None),
+        ),
         media_type="multipart/x-mixed-replace; boundary=frame",
     )
 
@@ -278,15 +316,26 @@ async def list_cameras(_user=Depends(get_current_user)):
 @router.get("/video/stream/{camera_id}")
 async def video_stream_camera(
     camera_id: str,
+    request: Request,
     _user=Depends(get_media_user),
 ):
     """MJPEG stream for a specific camera in multi-camera mode."""
     if _multi_camera is None:
         raise HTTPException(status_code=503, detail="Multi-camera mode not active")
 
+    user_id = getattr(request.state, "media_user_id", None)
+    token_version = getattr(request.state, "media_token_version", None)
+
     async def generate():
         import cv2
+        last_session_check = float("-inf")
         while True:
+            if user_id is not None and token_version is not None:
+                now = time.monotonic()
+                if now - last_session_check >= _media_revalidate_seconds:
+                    if not _media_session_valid(user_id, token_version):
+                        return
+                    last_session_check = now
             frame = _multi_camera.get_frame(camera_id)
             if frame is None:
                 await asyncio.sleep(0.5)

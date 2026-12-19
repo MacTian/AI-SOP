@@ -118,6 +118,29 @@ def get_current_user(
     return _get_user_from_token(token, db)
 
 
+def is_session_valid(
+    db: Session,
+    user_id: int,
+    expected_token_version: int,
+) -> bool:
+    """Re-check a live session against the current user row."""
+    user = db.get(User, user_id)
+    return bool(
+        user is not None
+        and getattr(user, "is_active", False)
+        and not getattr(user, "must_change_password", False)
+        and int(getattr(user, "token_version", 0) or 0)
+        == int(expected_token_version or 0)
+    )
+
+
+async def _close_user_websockets(user_id: int, reason: str) -> None:
+    """Close active WebSockets for one user, if the manager is initialized."""
+    from backend.api.ws import manager
+
+    await manager.close_user(user_id, reason=reason)
+
+
 def get_current_user_allow_password_change(
     token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
@@ -198,7 +221,7 @@ def get_me(
 
 
 @router.post("/change-password")
-def change_password(
+async def change_password(
     request: ChangePasswordRequest,
     http_request: Request,
     current_user: User = Depends(get_current_user_allow_password_change),
@@ -245,6 +268,10 @@ def change_password(
         request=http_request,
     )
     db.commit()
+    await _close_user_websockets(
+        current_user.id,
+        "Password changed; sign in again",
+    )
     return {"status": "password_changed"}
 
 
@@ -435,7 +462,7 @@ def create_user(
 
 
 @users_router.patch("/{user_id}")
-def update_user(
+async def update_user(
     user_id: int,
     request: UserUpdateRequest,
     http_request: Request,
@@ -460,13 +487,20 @@ def update_user(
         )
 
     before = _user_dict(user)
+    old_role = user.role
+    old_active = bool(user.is_active)
+    security_changed = False
     if request.role is not None:
         user.role = request.role
+        security_changed = security_changed or request.role != old_role
     if request.is_active is not None:
         user.is_active = request.is_active
+        security_changed = security_changed or bool(request.is_active) != old_active
     if request.password is not None:
         user.hashed_password = _hash_password(request.password)
         user.must_change_password = True
+        security_changed = True
+    if security_changed:
         user.token_version = int(getattr(user, "token_version", 0)) + 1
 
     record_audit(
@@ -480,4 +514,9 @@ def update_user(
     )
     db.commit()
     db.refresh(user)
+    if security_changed:
+        await _close_user_websockets(
+            user.id,
+            "Session revoked by administrator",
+        )
     return _user_dict(user)

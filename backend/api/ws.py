@@ -20,6 +20,8 @@ class _ClientConnection:
     websocket: WebSocket
     queue: asyncio.Queue
     task: asyncio.Task
+    user_id: int | None = None
+    token_version: int | None = None
 
 
 class ConnectionManager:
@@ -48,12 +50,24 @@ class ConnectionManager:
         )
         self._connections: dict[WebSocket, _ClientConnection] = {}
 
-    async def connect(self, ws: WebSocket):
+    async def connect(
+        self,
+        ws: WebSocket,
+        *,
+        user_id: int | None = None,
+        token_version: int | None = None,
+    ):
         if ws in self._connections:
             return
         queue: asyncio.Queue = asyncio.Queue(maxsize=self._queue_size)
         task = asyncio.create_task(self._writer(ws, queue))
-        self._connections[ws] = _ClientConnection(ws, queue, task)
+        self._connections[ws] = _ClientConnection(
+            ws,
+            queue,
+            task,
+            user_id=user_id,
+            token_version=token_version,
+        )
         logger.info(
             "WebSocket connected. Total: %s",
             len(self._connections),
@@ -67,6 +81,29 @@ class ConnectionManager:
             "WebSocket disconnected. Total: %s",
             len(self._connections),
         )
+
+    async def close_user(
+        self,
+        user_id: int,
+        *,
+        code: int = 4001,
+        reason: str = "Session revoked",
+    ) -> int:
+        """Close every active WebSocket belonging to one user."""
+        targets = [
+            (ws, connection)
+            for ws, connection in list(self._connections.items())
+            if connection.user_id == user_id
+        ]
+        for ws, connection in targets:
+            self._connections.pop(ws, None)
+            if not connection.task.done():
+                connection.task.cancel()
+            try:
+                await ws.close(code=code, reason=reason)
+            except Exception:
+                pass
+        return len(targets)
 
     async def _writer(self, ws: WebSocket, queue: asyncio.Queue):
         try:
@@ -113,6 +150,8 @@ class ConnectionManager:
 
 
 manager = ConnectionManager()
+# How often a quiet socket is re-checked against the user row.
+_SESSION_REVALIDATE_SECONDS = 2.0
 _broadcast_loop: asyncio.AbstractEventLoop | None = None
 _broadcast_queue: asyncio.Queue | None = None
 _broadcast_worker: asyncio.Task | None = None
@@ -221,6 +260,17 @@ async def _broadcast_worker_loop() -> None:
             _broadcast_queue.task_done()
 
 
+def _ws_session_valid(user_id: int, token_version: int) -> bool:
+    from backend.api.auth import is_session_valid
+    from backend.models.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        return is_session_valid(db, user_id, token_version)
+    finally:
+        db.close()
+
+
 @router.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
     """Main WebSocket endpoint. Clients receive real-time SOP events."""
@@ -265,11 +315,35 @@ async def websocket_endpoint(ws: WebSocket):
         await ws.close(code=4001, reason="Invalid token")
         return
 
-    await manager.connect(ws)
+    session_user_id = int(user.id)
+    session_token_version = int(getattr(user, "token_version", 0) or 0)
+    await manager.connect(
+        ws,
+        user_id=session_user_id,
+        token_version=session_token_version,
+    )
     try:
         while True:
-            data = await ws.receive_text()
+            try:
+                data = await asyncio.wait_for(
+                    ws.receive_text(),
+                    timeout=_SESSION_REVALIDATE_SECONDS,
+                )
+            except asyncio.TimeoutError:
+                if not _ws_session_valid(
+                    session_user_id,
+                    session_token_version,
+                ):
+                    await ws.close(code=4001, reason="Session revoked")
+                    break
+                continue
             if data == "ping":
+                if not _ws_session_valid(
+                    session_user_id,
+                    session_token_version,
+                ):
+                    await ws.close(code=4001, reason="Session revoked")
+                    break
                 await ws.send_text(json.dumps({"type": "pong"}))
     except WebSocketDisconnect:
         manager.disconnect(ws)
