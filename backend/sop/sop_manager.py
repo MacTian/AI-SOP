@@ -50,7 +50,7 @@ class SopManager:
         if not path.exists():
             raise FileNotFoundError(f"SOP not found: {sop_id}")
 
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = yaml.safe_load(f)
 
         return self._parse_definition(data)
@@ -86,8 +86,14 @@ class SopManager:
                 for s in sop.steps
             ],
         }
-        with open(path, "w") as f:
-            yaml.dump(data, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            yaml.dump(
+                data,
+                f,
+                default_flow_style=False,
+                allow_unicode=True,
+                sort_keys=False,
+            )
         logger.info(f"Saved SOP: {sop.sop_id}")
 
     def delete(self, sop_id: str) -> bool:

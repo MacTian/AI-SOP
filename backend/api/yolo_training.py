@@ -486,7 +486,7 @@ def _load_classes_txt(dataset_dir: Path) -> list | None:
     for path in [dataset_dir / "classes.txt", dataset_dir / "labels" / "classes.txt"]:
         if path.exists():
             names = []
-            with open(path) as f:
+            with open(path, encoding="utf-8") as f:
                 for line in f:
                     name = line.strip()
                     if name:
@@ -518,7 +518,7 @@ def _detect_classes(dataset_dir: Path, labels_dir: Path) -> tuple[list, bool]:
             for f in labels_dir.rglob("*.txt"):
                 if f.name == "classes.txt":
                     continue
-                with open(f) as fh:
+                with open(f, encoding="utf-8") as fh:
                     for line in fh:
                         parts = line.strip().split()
                         if parts:
@@ -534,7 +534,7 @@ def _detect_classes(dataset_dir: Path, labels_dir: Path) -> tuple[list, bool]:
         for f in labels_dir.rglob("*.txt"):
             if f.name == "classes.txt":
                 continue
-            with open(f) as fh:
+            with open(f, encoding="utf-8") as fh:
                 for line in fh:
                     parts = line.strip().split()
                     if parts:
@@ -555,7 +555,7 @@ def _detect_classes(dataset_dir: Path, labels_dir: Path) -> tuple[list, bool]:
         for f in labels_dir.rglob("*.txt"):
             if f.name == "classes.txt":
                 continue
-            with open(f) as fh:
+            with open(f, encoding="utf-8") as fh:
                 for line in fh:
                     parts = line.strip().split()
                     if parts:
@@ -579,7 +579,7 @@ def _detect_segmentation(labels_dir: Path) -> bool:
     for f in labels_dir.rglob("*.txt"):
         if f.name == "classes.txt":
             continue
-        with open(f) as fh:
+        with open(f, encoding="utf-8") as fh:
             for line in fh:
                 parts = line.strip().split()
                 if len(parts) > 5:
@@ -753,7 +753,7 @@ def _remap_labels_if_needed(dataset_dir: Path, data_yaml: Path) -> Path:
             continue
         if f.is_file():
             label_files.append(f)
-            with open(f) as fh:
+            with open(f, encoding="utf-8") as fh:
                 for line in fh:
                     parts = line.strip().split()
                     if parts:
@@ -784,7 +784,7 @@ def _remap_labels_if_needed(dataset_dir: Path, data_yaml: Path) -> Path:
     remapped_count = 0
     for f in label_files:
         lines = []
-        with open(f) as fh:
+        with open(f, encoding="utf-8") as fh:
             for line in fh:
                 parts = line.strip().split()
                 if parts:
@@ -797,7 +797,7 @@ def _remap_labels_if_needed(dataset_dir: Path, data_yaml: Path) -> Path:
                         lines.append(line)
                 else:
                     lines.append(line)
-        with open(f, "w") as oh:
+        with open(f, "w", encoding="utf-8", newline="\n") as oh:
             oh.writelines(lines)
 
     _log(f"Remapped {remapped_count} label entries across {len(label_files)} files (in-place)")
@@ -805,7 +805,7 @@ def _remap_labels_if_needed(dataset_dir: Path, data_yaml: Path) -> Path:
     # Update data.yaml: fix nc and names to match new 0-indexed IDs
     if data_yaml.exists():
         import yaml
-        with open(data_yaml) as f:
+        with open(data_yaml, encoding="utf-8") as f:
             ydata = yaml.safe_load(f)
         ydata["nc"] = len(sorted_ids)
 
@@ -824,7 +824,7 @@ def _remap_labels_if_needed(dataset_dir: Path, data_yaml: Path) -> Path:
                 new_names[new_id] = str(old_id)
         ydata["names"] = new_names
         ydata["path"] = str(dataset_dir)
-        with open(data_yaml, "w") as f:
+        with open(data_yaml, "w", encoding="utf-8", newline="\n") as f:
             yaml.dump(ydata, f, default_flow_style=False, allow_unicode=True)
         _log(f"Updated data.yaml: nc={len(sorted_ids)}, names={ydata.get('names', [])}")
 
