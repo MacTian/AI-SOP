@@ -39,9 +39,10 @@ python scripts/migrate_sqlite_to_postgres.py \
   --target "$SOP_DATABASE_URL"
 ```
 
-The script refuses to write into non-empty tables. If a previous attempt left
-partial data, clear the target tables before retrying (or use `--force` only
-when you understand the duplicate-key risk).
+The script refuses to write into non-empty tables, including when `--force`
+is passed (`--force` is a deprecated no-op). If a previous attempt left
+partial data, back up the target and have the operator explicitly clear the
+affected tables before retrying. Never bypass the non-empty guard.
 
 ## 4. Verify
 

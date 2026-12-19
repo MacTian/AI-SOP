@@ -127,10 +127,10 @@ def test_bridge_profile_wires_internal_services():
         assert env["BRIDGE_BACKEND_URL"] == (
             "${BRIDGE_BACKEND_URL:-http://sop-monitor:8000}"
         )
-        assert env["BRIDGE_MQTT_HOST"] == "${BRIDGE_MQTT_HOST:-sop-broker}"
+        assert env["BRIDGE_MQTT_HOST"] == "${SOP_MQTT_BROKER:-sop-broker}"
     else:
         assert "BRIDGE_BACKEND_URL=http://sop-monitor:8000" in env
-        assert "BRIDGE_MQTT_HOST=sop-broker" in env
+        assert "BRIDGE_MQTT_HOST=${SOP_MQTT_BROKER:-sop-broker}" in env
     assert "sop-broker" in bridge["depends_on"]
     assert any(
         "sop-bridge" in str(service.get("depends_on", ""))

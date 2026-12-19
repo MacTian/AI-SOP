@@ -70,6 +70,8 @@ def test_rules_history_and_acknowledgements_survive_manager_restart(tmp_path):
     assert [item["alert_id"] for item in recent] == ["alert-1", "alert-2"]
     assert recent[0]["acknowledged"] is True
     assert recent[1]["acknowledged"] is False
+    assert recent[0]["timestamp"].endswith("+00:00")
+    assert recent[1]["timestamp"].endswith("+00:00")
 
     alert_three = restarted.process_event(_event("s3"))
     assert alert_three is not None
@@ -93,6 +95,23 @@ def test_remove_rule_and_acknowledge_all_are_durable(tmp_path):
         item["acknowledged"]
         for item in restarted.get_recent_alerts(limit=10)
     )
+
+
+def test_managers_allocate_db_backed_alert_ids_without_collision(tmp_path):
+    store = _runtime(tmp_path)
+    first = AlertManager(store=AlertStore(store.session_factory))
+    second = AlertManager(store=AlertStore(store.session_factory))
+
+    alert_a = first.process_event(_event("s1"))
+    alert_b = second.process_event(_event("s2"))
+
+    assert alert_a.alert_id == "alert-1"
+    assert alert_b.alert_id == "alert-2"
+    fresh = AlertManager(store=AlertStore(store.session_factory))
+    assert [item["alert_id"] for item in fresh.get_recent_alerts(limit=10)] == [
+        "alert-1",
+        "alert-2",
+    ]
 
 
 def test_application_alert_api_uses_persistent_store(

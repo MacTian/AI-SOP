@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import timezone
+from uuid import uuid4
+
 from sqlalchemy.orm import Session
 
 from backend.alert.manager import Alert, AlertRule
@@ -70,11 +73,14 @@ class AlertStore:
         finally:
             db.close()
 
-    def add_alert(self, alert: Alert) -> None:
+    def add_alert(self, alert: Alert) -> str:
         db: Session = self.session_factory()
         try:
-            db.add(AlertRecord(
-                alert_id=alert.alert_id,
+            row = AlertRecord(
+                # Temporary unique value; the durable ID derives from the
+                # database-generated primary key so multiple workers cannot
+                # allocate the same alert_id from private counters.
+                alert_id=f"pending-{uuid4().hex}",
                 level=alert.level,
                 sop_id=alert.sop_id,
                 step_id=alert.step_id,
@@ -85,13 +91,20 @@ class AlertStore:
                 timestamp=alert.timestamp,
                 acknowledged=bool(alert.acknowledged),
                 repeat_count=int(alert.repeat_count),
-            ))
+            )
+            db.add(row)
+            db.flush()
+            row.alert_id = f"alert-{row.id}"
             db.commit()
+            return row.alert_id
         finally:
             db.close()
 
     @staticmethod
     def _to_alert(row: AlertRecord) -> Alert:
+        timestamp = row.timestamp
+        if timestamp is not None and timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=timezone.utc)
         return Alert(
             alert_id=row.alert_id,
             level=row.level,
@@ -101,7 +114,7 @@ class AlertStore:
             message=row.message,
             camera_id=row.camera_id,
             details=dict(row.details or {}),
-            timestamp=row.timestamp,
+            timestamp=timestamp,
             acknowledged=bool(row.acknowledged),
             repeat_count=int(row.repeat_count),
         )

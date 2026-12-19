@@ -719,10 +719,11 @@ python -m bridge.main
 With Docker: `docker compose --profile bridge up`. Compose starts the bundled
 `sop-broker` and connects the monitor and bridge on the Compose network; set
 `SOP_MQTT_BROKER` in `.env` to point at an external broker instead. Production
-Compose passes the documented runtime variables through `env_file: .env` and
-persists bindings, dead letters, datasets, and trained models in the
+Compose passes documented runtime variables that are not pinned by
+`environment` through `env_file: .env` and persists bindings, dead letters, datasets, and trained models in the
 `sop-runtime`, `sop-datasets`, and `sop-trained-models` volumes. Back up those
-volumes before recreating containers or upgrading images. Each event is written once:
+volumes before recreating containers or upgrading images; those three paths are fixed by Compose
+(edit Compose or run the app directly to change them). Each event is written once:
 the bridge deduplicates by `event_id`, tracks pending acks, and posts
 `acked` or `timeout` exactly once; write failures after retries are reported
 as `failed`. If the PLC keeps its ack tag at `1` until the next event, set

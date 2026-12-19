@@ -46,7 +46,9 @@ services:
       BRIDGE_CONFIG: /app/bridge/config.yaml
       BRIDGE_ACK_TOKEN: "${SOP_INTEGRATION_ACK_TOKEN:-}"
       BRIDGE_STATE_PATH: /app/bridge/state/bridge-state.db
-      BRIDGE_MQTT_HOST: "${BRIDGE_MQTT_HOST:-sop-broker}"
+      # Follow the monitor's broker choice so one SOP_MQTT_BROKER override
+      # keeps both sides attached to the same broker.
+      BRIDGE_MQTT_HOST: "${SOP_MQTT_BROKER:-sop-broker}"
       BRIDGE_MQTT_PORT: "${SOP_MQTT_PORT:-1883}"
       BRIDGE_BACKEND_URL: "${BRIDGE_BACKEND_URL:-http://sop-monitor:8000}"
     volumes:

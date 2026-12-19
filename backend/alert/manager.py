@@ -134,10 +134,15 @@ class AlertManager:
         else:
             self._repeat_counts[key] = 1
 
-        # Create alert
-        self._counter += 1
+        # Create alert. Persistent mode derives the ID from the DB row so
+        # separate processes cannot collide on an in-memory counter.
+        if self._store is None:
+            self._counter += 1
+            alert_id = f"alert-{self._counter}"
+        else:
+            alert_id = ""
         alert = Alert(
-            alert_id=f"alert-{self._counter}",
+            alert_id=alert_id,
             level=level,
             sop_id=event.sop_id,
             step_id=event.step_id,
@@ -149,7 +154,7 @@ class AlertManager:
         )
 
         if self._store is not None:
-            self._store.add_alert(alert)
+            alert.alert_id = self._store.add_alert(alert)
         self._alerts.append(alert)
         self._last_alert_time[key] = now
         logger.warning(f"Alert [{level}]: {alert.message}")

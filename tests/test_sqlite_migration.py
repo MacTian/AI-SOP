@@ -238,3 +238,17 @@ def test_migration_requires_alembic_head_target(tmp_path):
         assert connection.execute(
             select(func.count()).select_from(User.__table__)
         ).scalar() == 0
+
+
+def test_migration_cli_and_runbook_do_not_promise_force_overwrite():
+    root = Path(__file__).resolve().parent.parent
+    script = (root / "scripts" / "migrate_sqlite_to_postgres.py").read_text(
+        encoding="utf-8"
+    )
+    runbook = (
+        root / "docs" / "deployment" / "postgres-migration.md"
+    ).read_text(encoding="utf-8")
+
+    assert "Write even when target tables already contain rows" not in script
+    assert "or use `--force`" not in runbook
+    assert "non-empty" in runbook.lower()

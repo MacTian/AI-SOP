@@ -29,7 +29,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Write even when target tables already contain rows",
+        help=(
+            "Deprecated no-op; non-empty targets are always refused and "
+            "must be backed up and cleared explicitly"
+        ),
     )
     parser.add_argument(
         "--dry-run", action="store_true", help="Count rows without writing"
