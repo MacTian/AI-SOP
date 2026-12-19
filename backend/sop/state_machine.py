@@ -3,6 +3,7 @@
 import logging
 import threading
 import time
+from dataclasses import dataclass
 from enum import Enum
 
 from backend.sop.schema import SopDefinition, SopStep
@@ -18,6 +19,19 @@ class StepStatus(str, Enum):
     SKIPPED = "skipped"
     TIMEOUT = "timeout"
     ERROR = "error"
+
+
+@dataclass(frozen=True)
+class StepTransition:
+    """An explicit state change for one SOP step."""
+
+    sop_id: str
+    camera_id: str
+    step_id: str
+    step_name: str
+    previous_status: StepStatus
+    new_status: StepStatus
+    reason: str = "detected"
 
 
 class SopInstance:
@@ -122,6 +136,14 @@ class SopInstance:
         return 3  # fallback default
 
     def process_event(self, event: SopEvent) -> bool:
+        """Process a detected event. Returns True if it changed state."""
+        changed, _ = self.process_event_with_transition(event)
+        return changed
+
+    def process_event_with_transition(
+        self,
+        event: SopEvent,
+    ) -> tuple[bool, StepTransition | None]:
         """Process a detected event. Returns True if it caused a state change.
 
         Hit-frame confirmation: an ACTIVE step only completes after
@@ -129,13 +151,16 @@ class SopInstance:
 
         When strict_order is enabled, events for non-current steps are rejected
         to prevent operators from skipping ahead.
+
+        The second return value is an explicit StepTransition for callers that
+        persist or publish state changes; it is None when nothing changed.
         """
         if event.sop_id != self.definition.sop_id:
-            return False
+            return False, None
 
         step_id = event.step_id
         if step_id not in self.step_statuses:
-            return False
+            return False, None
 
         # Strict order: reject events for steps that aren't the current one
         if self.strict_order and self.current_step:
@@ -144,31 +169,63 @@ class SopInstance:
                     f"SOP {self.definition.sop_id}: strict_order rejecting "
                     f"event for {step_id} (current: {self.current_step.step_id})"
                 )
-                return False
+                return False, None
 
         current_status = self.step_statuses[step_id]
         if current_status in (StepStatus.COMPLETED, StepStatus.SKIPPED):
-            return False  # Already done
+            return False, None  # Already done
 
         if event.status == "detected":
             if current_status == StepStatus.PENDING:
                 self.start_step(step_id)
                 self._consecutive_hits[step_id] = 1
-                return True
+                return True, self._transition(
+                    step_id,
+                    current_status,
+                    StepStatus.ACTIVE,
+                    "detected",
+                )
             elif current_status == StepStatus.ACTIVE:
                 self._consecutive_hits[step_id] += 1
                 confirm_needed = self._get_confirm_frames(step_id)
                 if self._consecutive_hits[step_id] >= confirm_needed:
                     self.complete_step(step_id)
-                    return True
+                    return True, self._transition(
+                        step_id,
+                        current_status,
+                        StepStatus.COMPLETED,
+                        "confirmed",
+                    )
                 else:
                     logger.debug(
                         f"SOP {self.definition.sop_id}: step {step_id} hit "
                         f"{self._consecutive_hits[step_id]}/{confirm_needed}"
                     )
-                    return False
+                    return False, None
 
-        return False
+        return False, None
+
+    def _transition(
+        self,
+        step_id: str,
+        previous_status: StepStatus,
+        new_status: StepStatus,
+        reason: str,
+    ) -> StepTransition:
+        step = next(
+            (item for item in self.definition.steps
+             if item.step_id == step_id),
+            None,
+        )
+        return StepTransition(
+            sop_id=self.definition.sop_id,
+            camera_id=self.camera_id,
+            step_id=step_id,
+            step_name=step.name if step else step_id,
+            previous_status=previous_status,
+            new_status=new_status,
+            reason=reason,
+        )
 
     def reset_step_hits(self, step_id: str):
         """Reset consecutive hit counter for a step (e.g. on missed detection)."""
@@ -283,11 +340,25 @@ class StateMachineEngine:
         sop_id: str,
         events: list[SopEvent],
     ) -> dict[str, bool]:
+        """Process one frame and return the legacy per-step change mapping."""
+        changes, _ = self.process_frame_with_transitions(
+            camera_id,
+            sop_id,
+            events,
+        )
+        return changes
+
+    def process_frame_with_transitions(
+        self,
+        camera_id: str,
+        sop_id: str,
+        events: list[SopEvent],
+    ) -> tuple[dict[str, bool], list[StepTransition]]:
         """Process one detection frame and reset active steps without a hit."""
         with self._lock:
             instance = self._instances.get(self._key(camera_id, sop_id))
             if instance is None:
-                return {}
+                return {}, []
 
             detected_steps = {
                 event.step_id
@@ -301,10 +372,16 @@ class StateMachineEngine:
                 ):
                     instance.reset_step_hits(step_id)
 
-            return {
-                event.step_id: instance.process_event(event)
-                for event in events
-            }
+            changes: dict[str, bool] = {}
+            transitions: list[StepTransition] = []
+            for event in events:
+                changed, transition = instance.process_event_with_transition(
+                    event
+                )
+                changes[event.step_id] = changed
+                if transition is not None:
+                    transitions.append(transition)
+            return changes, transitions
 
     def check_all_timeouts(self) -> dict[str, list[str]]:
         """Check timeouts for all instances."""
