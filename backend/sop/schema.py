@@ -36,4 +36,5 @@ class SopDefinition(BaseModel):
     version: str = "1.0"
     description: str = ""
     steps: list[SopStep]
+    # Positive values enforce a whole-SOP deadline; 0 disables the limit.
     max_total_duration: int = Field(default=3600, ge=0, le=86400)

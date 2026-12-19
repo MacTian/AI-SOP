@@ -82,7 +82,7 @@ class Settings(BaseSettings):
 
     # State machine
     default_confirm_frames: int = 3  # consecutive hits needed to confirm step
-    strict_order: bool = False  # reject events for non-current steps
+    strict_order: bool = True  # compliance default: reject out-of-order steps
     timeout_check_interval: float = 2.0  # seconds between timeout sweeps
     websocket_queue_size: int = 64
     websocket_send_timeout_seconds: float = 2.0

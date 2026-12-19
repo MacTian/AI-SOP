@@ -580,7 +580,8 @@ def test_template_get(client, auth_headers):
     assert resp.status_code == 200
     data = resp.json()
     assert data["sop_id"] == "electronics_assembly"
-    assert data["name"] == "电子组装流程"
+    assert "电子组装流程" in data["name"]
+    assert "示例模板" in data["name"]
     assert len(data["steps"]) == 5
 
 

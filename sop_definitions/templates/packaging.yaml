@@ -1,77 +1,90 @@
 sop_id: packaging
-name: "产品包装流程"
+name: "产品包装流程（示例模板，需按工位标定）"
 category: "logistics"
-description: "标准产品包装流程，适用于成品包装、发货准备"
+description: "示例模板：仅用于演示 SOP 规则结构，禁止直接用于合规判定。每个步骤都要求对应时序动作标签；上线前必须按实际工位标定模型动作类别、对象、手势、ROI 与超时。未配置动作模型时步骤会保持未完成（失败关闭）。"
+max_total_duration: 1200
 
 steps:
   - step_id: prepare_box
     name: "准备包装箱"
-    description: "选择合适尺寸的包装箱"
+    description: "选择并展开合适尺寸的包装箱；示例动作标签 prepare_box"
     order: 0
     estimated_duration: 15
     timeout: 60
     rule:
-      expected_objects: ["person", "box"]
-      min_confidence: 0.5
+      expected_objects: ["box"]
+      expected_gestures: ["open"]
+      expected_actions: ["prepare_box"]
+      min_confidence: 0.6
       required_count: 1
       confirm_frames: 3
 
   - step_id: add_cushion
     name: "放置缓冲材料"
-    description: "在箱底放置泡沫或气泡膜等缓冲材料"
+    description: "在箱底放置泡沫或气泡膜等缓冲材料；示例动作标签 add_cushion"
     order: 1
     estimated_duration: 20
     timeout: 90
     rule:
       expected_objects: ["person", "box"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_gestures: ["put_down"]
+      expected_actions: ["add_cushion"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: place_product
     name: "放入产品"
-    description: "将产品放入包装箱中"
+    description: "将产品放入包装箱中；示例动作标签 place_product"
     order: 2
     estimated_duration: 15
     timeout: 60
     rule:
-      expected_objects: ["person", "box"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "box", "product"]
+      expected_gestures: ["put_down"]
+      expected_actions: ["place_product"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: add_accessories
     name: "放入附件"
-    description: "放入说明书、配件、保修卡等附件"
+    description: "放入说明书、配件、保修卡等附件；示例动作标签 add_accessories"
     order: 3
     estimated_duration: 20
     timeout: 90
     rule:
       expected_objects: ["person", "box"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_gestures: ["pick_up"]
+      expected_actions: ["add_accessories"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: seal_box
     name: "封箱"
-    description: "使用胶带封箱并贴上标签"
+    description: "使用胶带封箱；示例动作标签 seal_box"
     order: 4
     estimated_duration: 20
     timeout: 60
     rule:
-      expected_objects: ["person", "box"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "box", "tape"]
+      expected_gestures: ["grab"]
+      expected_actions: ["seal_box"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: label_sticker
     name: "粘贴标签"
-    description: "粘贴物流标签和产品信息标签"
+    description: "粘贴物流标签和产品信息标签；示例动作标签 label_sticker"
     order: 5
     estimated_duration: 15
     timeout: 60
     rule:
-      expected_objects: ["person", "box"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "label"]
+      expected_gestures: ["grab"]
+      expected_actions: ["label_sticker"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3

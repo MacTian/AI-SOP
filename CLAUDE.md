@@ -103,7 +103,7 @@ bash scripts/run_frontend.sh
 | `SOP_RKNN_MODEL_PATH` | models/yolo26n.rknn | RKNN 模型路径 |
 | `SOP_TENSORRT_ENGINE_PATH` | models/yolo26n.engine | TensorRT engine 路径 |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | 确认步骤所需的连续命中帧数 |
-| `SOP_STRICT_ORDER` | false | 是否严格按顺序执行步骤 |
+| `SOP_STRICT_ORDER` | true | 是否严格按顺序执行步骤（合规默认开启） |
 | `SOP_ALERT_COOLDOWN` | 30 | 重复告警冷却时间（秒） |
 | `SOP_SECRET_KEY` | (内置默认) | JWT 签名密钥 |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | JWT 过期时间 |
@@ -262,7 +262,7 @@ SOP 定义文件存放在 `sop_definitions/`，模板存放在 `sop_definitions/
 1. **Mock 降级**: YOLO 检测器、手部关键点提取器、手势分类器均有 graceful mock 降级，无需 GPU 或摄像头即可开发和测试
 2. **类别映射层**: SOP 语义名 (board, tool, solder) → COCO 可检测类的可配置映射
 3. **命中帧确认**: 需要 `confirm_frames`（默认 3）连续匹配检测才推进步骤，防止单帧误触发
-4. **严格顺序模式**: 可选 `strict_order` 配置，拒绝非当前步骤的事件
+4. **严格顺序模式**: 默认开启 `strict_order` 并拒绝非当前步骤的事件；仅演示或明确评估时关闭
 5. **多摄像头**: 每个摄像头独立采集+推理流水线，结果附带 camera ID 统一回调
 6. **特征融合**: YOLO 特征 (80类 × count+confidence = 160维) + MediaPipe 手部关键点 (126维) = 286维融合特征向量
 7. **双模交付**: FastAPI 同时服务 REST API 和构建后的 Vue SPA (catch-all 路由)

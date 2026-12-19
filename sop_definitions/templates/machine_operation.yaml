@@ -1,102 +1,119 @@
 sop_id: machine_operation
-name: "设备操作流程"
+name: "设备操作流程（示例模板，需按工位标定）"
 category: "maintenance"
-description: "标准设备操作流程，适用于 CNC、注塑机等设备的操作"
+description: "示例模板：仅用于演示 SOP 规则结构，禁止直接用于合规判定。每个步骤都要求对应时序动作标签；上线前必须按实际工位标定模型动作类别、对象、手势、ROI 与超时。未配置动作模型时步骤会保持未完成（失败关闭）。"
+max_total_duration: 1800
 
 steps:
   - step_id: safety_check
     name: "安全检查"
-    description: "检查设备安全防护装置是否完好"
+    description: "检查设备安全防护装置是否完好；示例动作标签 safety_check"
     order: 0
     estimated_duration: 30
     timeout: 120
     rule:
-      expected_objects: ["person"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "tool"]
+      expected_gestures: ["point"]
+      expected_actions: ["safety_check"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: power_on
     name: "开机"
-    description: "按照顺序开启设备电源"
+    description: "按照顺序开启设备电源；示例动作标签 power_on"
     order: 1
     estimated_duration: 15
     timeout: 60
     rule:
-      expected_objects: ["person"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "remote"]
+      expected_gestures: ["point"]
+      expected_actions: ["power_on"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: load_program
     name: "加载程序"
-    description: "在控制面板上加载加工程序"
+    description: "在控制面板上加载加工程序；示例动作标签 load_program"
     order: 2
     estimated_duration: 30
     timeout: 120
     rule:
-      expected_objects: ["person"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "monitor"]
+      expected_gestures: ["point"]
+      expected_actions: ["load_program"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: load_material
     name: "装料"
-    description: "将待加工材料装入设备"
+    description: "将待加工材料装入设备；示例动作标签 load_material"
     order: 3
     estimated_duration: 30
     timeout: 120
     rule:
-      expected_objects: ["person"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "box"]
+      expected_gestures: ["pick_up"]
+      expected_actions: ["load_material"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: start_process
     name: "启动加工"
-    description: "启动设备自动加工流程"
+    description: "启动设备自动加工流程；示例动作标签 start_process"
     order: 4
     estimated_duration: 10
     timeout: 60
     rule:
-      expected_objects: ["person"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "remote"]
+      expected_gestures: ["point"]
+      expected_actions: ["start_process"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: monitor_process
     name: "过程监控"
-    description: "监控设备运行状态，观察加工质量"
+    description: "可选步骤：监控设备运行状态；示例动作标签 monitor_process"
     order: 5
     estimated_duration: 120
     timeout: 600
     is_optional: true
     rule:
-      expected_objects: ["person"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "monitor"]
+      expected_gestures: ["point"]
+      expected_actions: ["monitor_process"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: unload_product
     name: "取料"
-    description: "从设备中取出加工完成的产品"
+    description: "从设备中取出加工完成的产品；示例动作标签 unload_product"
     order: 6
     estimated_duration: 20
     timeout: 90
     rule:
-      expected_objects: ["person"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "box", "product"]
+      expected_gestures: ["put_down"]
+      expected_actions: ["unload_product"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: power_off
     name: "关机"
-    description: "按照顺序关闭设备电源"
+    description: "按照顺序关闭设备电源；示例动作标签 power_off"
     order: 7
     estimated_duration: 15
     timeout: 60
     rule:
-      expected_objects: ["person"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "remote"]
+      expected_gestures: ["point"]
+      expected_actions: ["power_off"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3

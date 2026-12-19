@@ -108,7 +108,7 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 - **Data Visualization** — ECharts charts: detection timeline, status distribution, completion rate statistics
 
 ### SOP Management
-- **SOP Template Library** — 4 pre-built templates (electronic assembly, quality inspection, packaging, equipment operation)
+- **Example SOP Templates** — 4 structural examples (electronic assembly, quality inspection, packaging, equipment operation). Every step requires an explicit temporal action label and fails closed without an action model; calibrate each template for the station before using it for production compliance decisions.
 - **SOP Editor** — Frontend visual SOP creation and editing
 - **Training Function** — Record → Auto-analyze steps → Manual optimization → Save as SOP
 - **Video File Analysis** — Upload video files for offline SOP compliance analysis
@@ -545,7 +545,7 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_LSTM_MODEL_PATH` | backend/inference/models/lstm_step_classifier.pt | Temporal model path |
 | `SOP_LSTM_MIN_CONFIDENCE` | 0.5 | Minimum temporal-model action confidence |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | Default hit-frame confirmation count |
-| `SOP_STRICT_ORDER` | false | Strict order mode (disallow step skipping) |
+| `SOP_STRICT_ORDER` | true | Strict order mode (default: reject out-of-order steps; disable only for explicit demos/evaluation) |
 | `SOP_ALERT_COOLDOWN` | 30 | Alert deduplication cooldown (seconds) |
 | `SOP_TIMEOUT_CHECK_INTERVAL` | 2 | Seconds between timeout supervisor sweeps |
 | `SOP_WEBSOCKET_QUEUE_SIZE` | 64 | Maximum queued messages per WebSocket client |
@@ -863,7 +863,7 @@ Camera(s) → CameraSource → CameraCapture (thread) → ImagePreprocessor → 
 1. **Mock Degradation** — YOLO detector, hand extractor, and gesture classifier have graceful mock fallback for development without GPU or camera
 2. **Category Mapping Layer** — SOP semantic names (board, tool, solder) → configurable COCO detectable class mapping
 3. **Hit-Frame Confirmation** — Requires `confirm_frames` (default 3) consecutive detections to advance steps, preventing false triggers
-4. **Strict Order Mode** — Optional `strict_order` configuration to reject non-current step events
+4. **Strict Order Mode** — `strict_order` is enabled by default and rejects non-current step events; compliance deployments should keep it enabled
 5. **Per-Camera Isolation** — Each camera owns its detector, SOP state, alerts, screenshots, records, and WebSocket events
 6. **Feature Fusion** — YOLO features (80 classes × count+confidence = 160-dim) + MediaPipe hand landmarks (126-dim) = 286-dim fusion vector
 7. **Dual Delivery** — FastAPI serves both REST API and built Vue SPA (catch-all route)

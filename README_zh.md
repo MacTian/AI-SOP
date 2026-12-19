@@ -108,7 +108,7 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 - **数据可视化** — ECharts 图表：检测时序、状态分布、完成率统计
 
 ### SOP 管理
-- **SOP 模板库** — 4 个预置模板（电子组装、质量检测、包装、设备操作）
+- **SOP 示例模板** — 4 个结构示例（电子组装、质量检测、包装、设备操作），每个步骤要求显式时序动作标签；未配置动作模型时失败关闭，不可直接用于产线合规判定，使用前必须按工位标定
 - **SOP 编辑器** — 前端可视化创建/编辑 SOP
 - **训练功能** — 录像 → 自动分析步骤 → 手动优化 → 保存为 SOP
 - **视频文件分析** — 上传视频文件离线分析 SOP 合规性
@@ -528,7 +528,7 @@ steps:
 | `SOP_LSTM_MODEL_PATH` | backend/inference/models/lstm_step_classifier.pt | 时序模型路径 |
 | `SOP_LSTM_MIN_CONFIDENCE` | 0.5 | 时序动作最低置信度 |
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | 默认命中帧确认数 |
-| `SOP_STRICT_ORDER` | false | 严格顺序模式（禁止跳步） |
+| `SOP_STRICT_ORDER` | true | 严格顺序模式（默认禁止跳步；仅演示或明确评估时可关闭） |
 | `SOP_ALERT_COOLDOWN` | 30 | 告警去重冷却（秒） |
 | `SOP_TIMEOUT_CHECK_INTERVAL` | 2 | 超时监督扫描间隔（秒） |
 | `SOP_WEBSOCKET_QUEUE_SIZE` | 64 | 每个 WebSocket 客户端的最大排队消息数 |
@@ -811,7 +811,7 @@ outbox_events、audit_events 以及追加式审计触发器。SQLite 试点模�
 1. **Mock 降级** — YOLO 检测器、手部提取器和手势分类器在无 GPU、无摄像头或依赖不可用时提供降级路径
 2. **类别映射层** — 将 SOP 语义名称（board、tool、solder）映射到可配置的 COCO 检测类别
 3. **命中帧确认** — 要求连续 `confirm_frames` 次检测（默认 3）才推进步骤，降低误触发
-4. **严格顺序模式** — 可通过 `strict_order` 配置拒绝非当前步骤事件
+4. **严格顺序模式** — 默认开启 `strict_order` 并拒绝非当前步骤事件，合规场景不应关闭
 5. **摄像头级隔离** — 每路摄像头拥有独立 Detector、SOP 状态、告警、截图、记录和 WebSocket 事件
 6. **特征融合** — YOLO 特征（80 类 × 数量和置信度 = 160 维）与 MediaPipe 手部关键点（126 维）组成 286 维融合向量
 7. **双形态交付** — FastAPI 同时提供 REST API 和构建后的 Vue SPA（catch-all 路由）
@@ -851,4 +851,3 @@ outbox_events、audit_events 以及追加式审计触发器。SQLite 试点模�
 **文档：** [中文版](README_zh.md) | [English Version](README.md)
 
 如果这个项目帮你节省了时间，欢迎点一个 Star，让更多开发者看到它。
-

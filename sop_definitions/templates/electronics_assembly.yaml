@@ -1,65 +1,76 @@
 sop_id: electronics_assembly
-name: "电子组装流程"
+name: "电子组装流程（示例模板，需按工位标定）"
 category: "manufacturing"
-description: "标准电子元件组装流程，适用于 PCB 板组装、焊接、检测等场景"
+description: "示例模板：仅用于演示 SOP 规则结构，禁止直接用于合规判定。每个步骤都要求对应时序动作标签；上线前必须按实际工位标定模型动作类别、对象、手势、ROI 与超时。未配置动作模型时步骤会保持未完成（失败关闭）。"
+max_total_duration: 1800
 
 steps:
   - step_id: prepare_materials
     name: "准备物料"
-    description: "从物料架取出所需电子元件和 PCB 板"
+    description: "从物料架取出电子元件和 PCB 板；示例动作标签 prepare_materials"
     order: 0
     estimated_duration: 30
     timeout: 120
     rule:
       expected_objects: ["person", "board"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_gestures: ["pick_up"]
+      expected_actions: ["prepare_materials"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: place_components
     name: "放置元件"
-    description: "将 SMD 元件放置到 PCB 板指定位置"
+    description: "将 SMD 元件放置到 PCB 板指定位置；示例动作标签 place_components"
     order: 1
     estimated_duration: 60
     timeout: 300
     rule:
-      expected_objects: ["person", "board"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "board", "component"]
+      expected_gestures: ["put_down"]
+      expected_actions: ["place_components"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: soldering
     name: "焊接"
-    description: "使用焊接工具对元件进行焊接"
+    description: "使用焊接工具对元件进行焊接；示例动作标签 soldering"
     order: 2
     estimated_duration: 90
     timeout: 300
     rule:
-      expected_objects: ["person"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "tool"]
+      expected_gestures: ["grab"]
+      expected_actions: ["soldering"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: visual_inspection
     name: "目视检查"
-    description: "检查焊点质量，确认无虚焊、漏焊"
+    description: "检查焊点质量，确认无虚焊、漏焊；示例动作标签 visual_inspection"
     order: 3
     estimated_duration: 30
     timeout: 120
     rule:
-      expected_objects: ["person"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "board"]
+      expected_gestures: ["point"]
+      expected_actions: ["visual_inspection"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
 
   - step_id: functional_test
     name: "功能测试"
-    description: "对组装完成的板卡进行功能测试"
+    description: "对组装完成的板卡进行功能测试；示例动作标签 functional_test"
     order: 4
     estimated_duration: 60
     timeout: 180
     rule:
-      expected_objects: ["person", "board"]
-      min_confidence: 0.5
-      required_count: 1
+      expected_objects: ["person", "board", "monitor"]
+      expected_gestures: ["point"]
+      expected_actions: ["functional_test"]
+      min_confidence: 0.6
+      required_count: 2
       confirm_frames: 3
