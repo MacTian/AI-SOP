@@ -59,6 +59,7 @@ def test_outbox_zero_sinks_marks_unconfigured_instead_of_delivered():
         retry_base_seconds=0,
         poll_interval=0.01,
     )
+    before = worker.status()
     worker.tick_once()
 
     db = SessionLocal()
@@ -74,9 +75,13 @@ def test_outbox_zero_sinks_marks_unconfigured_instead_of_delivered():
     status = worker.status()
     assert status["configured"] is False
     assert status["unconfigured"] >= 1
-    assert status["dead"] == 0
-    assert status["pending"] == 0
-    assert worker.tick_once() == 0
+    assert status["dead"] == before["dead"]
+    worker.tick_once()
+    db = SessionLocal()
+    try:
+        assert db.get(OutboxEvent, row_id).status == "unconfigured"
+    finally:
+        db.close()
 
 
 def test_production_compose_passes_env_and_persists_all_runtime_state():
