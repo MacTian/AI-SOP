@@ -345,7 +345,7 @@ sop-monitor/
 │       └── auth.js                 # Pinia 认证状态
 ├── sop_definitions/
 │   ├── example_assembly.yaml       # 示例 SOP
-│   └── templates/                  # 4 个预置模板
+│   └── templates/                  # 4 个示例模板（需按工位标定）
 ├── tests/                          # 后端安全、API、迁移和运行时测试
 ├── scripts/                        # 启动与基准测试脚本
 ├── Dockerfile                      # 多阶段构建（前端 + 后端）

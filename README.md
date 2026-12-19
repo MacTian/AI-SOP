@@ -362,7 +362,7 @@ sop-monitor/
 │       └── auth.js                 # Pinia auth state
 ├── sop_definitions/
 │   ├── example_assembly.yaml       # Example SOP
-│   └── templates/                  # 4 pre-built templates
+│   └── templates/                  # 4 example templates (calibrate per station)
 ├── tests/                          # Backend security, API, migration, and runtime tests
 ├── scripts/                        # Startup + benchmark scripts
 ├── Dockerfile                      # Multi-stage build (frontend + backend)
