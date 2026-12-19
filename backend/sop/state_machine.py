@@ -52,6 +52,8 @@ class SopInstance:
         }
         self.started_at: float = time.time()
         self.completed_at: float | None = None
+        self.finished_at: float | None = None
+        self.outcome: str | None = None
         self._step_start_times: dict[str, float] = {}
         self._consecutive_hits: dict[str, int] = {
             step.step_id: 0 for step in definition.steps
@@ -69,6 +71,10 @@ class SopInstance:
             s in (StepStatus.COMPLETED, StepStatus.SKIPPED)
             for s in self.step_statuses.values()
         )
+
+    @property
+    def is_terminal(self) -> bool:
+        return self.outcome is not None
 
     @property
     def progress(self) -> float:
@@ -98,14 +104,26 @@ class SopInstance:
 
     def _advance(self):
         """Move to the next pending step."""
+        if self.outcome is not None:
+            return
         for i, step in enumerate(self.definition.steps):
             if self.step_statuses[step.step_id] == StepStatus.PENDING:
                 self.current_step_index = i
                 self.start_step(step.step_id)
                 return
-        # No more pending steps
-        self.completed_at = time.time()
-        logger.info(f"SOP {self.definition.sop_id} fully completed")
+        # No more pending steps: success requires every step completed/skipped.
+        self.current_step_index = len(self.definition.steps)
+        self.finished_at = time.time()
+        if self.is_complete:
+            self.outcome = "completed"
+            self.completed_at = self.finished_at
+            logger.info(f"SOP {self.definition.sop_id} fully completed")
+        else:
+            self.outcome = "failed"
+            self.completed_at = None
+            logger.warning(
+                f"SOP {self.definition.sop_id} finished with failed steps"
+            )
 
     def advance(self):
         """Public wrapper: move on to the next pending step.
@@ -115,18 +133,68 @@ class SopInstance:
         """
         self._advance()
 
-    def check_timeouts(self) -> list[str]:
-        """Check for timed-out steps. Returns list of timed-out step IDs."""
+    def check_timeouts_detailed(self) -> list[StepTransition]:
+        """Expire due timeouts and return explicit transitions for each change."""
+        if self.is_terminal:
+            return []
         now = time.time()
-        timed_out = []
+        transitions: list[StepTransition] = []
+
+        max_duration = self.definition.max_total_duration
+        if max_duration > 0 and now - self.started_at > max_duration:
+            for step in self.definition.steps:
+                previous = self.step_statuses[step.step_id]
+                if previous in (StepStatus.PENDING, StepStatus.ACTIVE):
+                    self.step_statuses[step.step_id] = StepStatus.TIMEOUT
+                    transitions.append(self._transition(
+                        step.step_id,
+                        previous,
+                        StepStatus.TIMEOUT,
+                        "max_total_duration",
+                    ))
+            self.current_step_index = len(self.definition.steps)
+            self.outcome = "failed"
+            self.finished_at = now
+            self.completed_at = None
+            logger.warning(
+                f"SOP {self.definition.sop_id} exceeded max_total_duration"
+            )
+            return transitions
+
         for step in self.definition.steps:
             if self.step_statuses[step.step_id] == StepStatus.ACTIVE:
                 start = self._step_start_times.get(step.step_id, self.started_at)
                 if now - start > step.timeout:
-                    self.step_statuses[step.step_id] = StepStatus.TIMEOUT
-                    timed_out.append(step.step_id)
-                    logger.warning(f"SOP {self.definition.sop_id}: step {step.step_id} TIMEOUT")
-        return timed_out
+                    if step.is_optional:
+                        new_status = StepStatus.SKIPPED
+                        reason = "optional_timeout"
+                        logger.info(
+                            f"SOP {self.definition.sop_id}: optional step "
+                            f"{step.step_id} SKIPPED after timeout"
+                        )
+                    else:
+                        new_status = StepStatus.TIMEOUT
+                        reason = "step_timeout"
+                        logger.warning(
+                            f"SOP {self.definition.sop_id}: step "
+                            f"{step.step_id} TIMEOUT"
+                        )
+                    self.step_statuses[step.step_id] = new_status
+                    transitions.append(self._transition(
+                        step.step_id,
+                        StepStatus.ACTIVE,
+                        new_status,
+                        reason,
+                    ))
+        return transitions
+
+    def check_timeouts(self) -> list[str]:
+        """Compatibility helper: return only timed-out (not skipped) step IDs."""
+        return [
+            transition.step_id
+            for transition in self.check_timeouts_detailed()
+            if transition.new_status is StepStatus.TIMEOUT
+        ]
 
     def _get_confirm_frames(self, step_id: str) -> int:
         """Get the confirm_frames threshold for a step."""
@@ -254,7 +322,12 @@ class SopInstance:
             "step_hit_progress": step_hit_progress,
             "progress": round(self.progress, 3),
             "is_complete": self.is_complete,
-            "elapsed_time": round(time.time() - self.started_at, 1),
+            "is_terminal": self.is_terminal,
+            "outcome": self.outcome,
+            "elapsed_time": round(
+                (self.finished_at or time.time()) - self.started_at,
+                1,
+            ),
         }
 
 
@@ -384,19 +457,35 @@ class StateMachineEngine:
             return changes, transitions
 
     def check_all_timeouts(self) -> dict[str, list[str]]:
-        """Check timeouts for all instances."""
+        """Compatibility helper: timeout step IDs grouped by instance."""
         result: dict[str, list[str]] = {}
-        with self._lock:
-            for (camera_id, sop_id), instance in self._instances.items():
-                timed_out = instance.check_timeouts()
-                if timed_out:
-                    key = (
-                        sop_id
-                        if camera_id == "default"
-                        else f"{camera_id}:{sop_id}"
-                    )
-                    result[key] = timed_out
-                    # Timeout is terminal; advance under the same lock so a
-                    # concurrent detection cannot complete the step afterward.
-                    instance.advance()
+        for transition, instance in self.check_all_timeouts_detailed():
+            if transition.new_status is not StepStatus.TIMEOUT:
+                continue
+            key = (
+                transition.sop_id
+                if instance.camera_id == "default"
+                else f"{instance.camera_id}:{transition.sop_id}"
+            )
+            result.setdefault(key, []).append(transition.step_id)
         return result
+
+    def check_all_timeouts_detailed(
+        self,
+    ) -> list[tuple[StepTransition, SopInstance]]:
+        """Expire all due instances and return (transition, instance) pairs."""
+        emitted: list[tuple[StepTransition, SopInstance]] = []
+        with self._lock:
+            for instance in list(self._instances.values()):
+                transitions = instance.check_timeouts_detailed()
+                if not transitions:
+                    continue
+                # Advance under the same lock so concurrent detections cannot
+                # complete a step that expired in this sweep.
+                if instance.outcome is None:
+                    instance.advance()
+                emitted.extend(
+                    (transition, instance)
+                    for transition in transitions
+                )
+        return emitted

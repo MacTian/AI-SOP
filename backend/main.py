@@ -286,37 +286,40 @@ def _process_timeouts() -> list[tuple[SopEvent, object]]:
         return []
 
     emitted: list[tuple[SopEvent, object]] = []
-    for key, step_ids in state_machine.check_all_timeouts().items():
-        if ":" in key:
-            camera_id, sop_id = key.split(":", 1)
-        else:
-            camera_id, sop_id = "default", key
-        instance = state_machine.get_instance(sop_id, camera_id=camera_id)
-        if instance is None:
-            continue
-
+    for transition, instance in state_machine.check_all_timeouts_detailed():
+        camera_id = transition.camera_id
+        sop_id = transition.sop_id
         steps_by_id = {step.step_id: step for step in instance.definition.steps}
-        for step_id in step_ids:
-            step = steps_by_id.get(step_id)
-            event = SopEvent(
-                sop_id=sop_id,
-                step_id=step_id,
-                step_name=step.name if step else step_id,
-                status="timeout",
-                camera_id=camera_id,
-                details={"timeout": step.timeout if step else None},
-            )
-            alert = alert_manager.process_event(event) if alert_manager else None
-            metrics.record_event(camera_id, event.status)
-            outbox_messages = [("sop_event", {
-                **event.to_dict(),
-                "state_changed": True,
-                "step_status": "timeout",
-            })]
-            if alert:
-                outbox_messages.append(("alert", _alert_payload(alert)))
-            _save_record(event, outbox_messages=outbox_messages)
-            emitted.append((event, alert))
+        step = steps_by_id.get(transition.step_id)
+        status = transition.new_status.value
+        details = {
+            "timeout": step.timeout if step else None,
+            "transition": {
+                "from": transition.previous_status.value,
+                "to": status,
+                "reason": transition.reason,
+            },
+        }
+        event = SopEvent(
+            sop_id=sop_id,
+            step_id=transition.step_id,
+            step_name=step.name if step else transition.step_id,
+            status=status,
+            camera_id=camera_id,
+            details=details,
+        )
+        details["event_id"] = event.event_id
+        alert = alert_manager.process_event(event) if alert_manager else None
+        metrics.record_event(camera_id, event.status)
+        outbox_messages = [("sop_event", {
+            **event.to_dict(),
+            "state_changed": True,
+            "step_status": status,
+        })]
+        if alert:
+            outbox_messages.append(("alert", _alert_payload(alert)))
+        _save_record(event, outbox_messages=outbox_messages)
+        emitted.append((event, alert))
 
     return emitted
 
