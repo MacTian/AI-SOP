@@ -17,6 +17,15 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    op.add_column(
+        "media_tickets",
+        sa.Column(
+            "token_version",
+            sa.Integer(),
+            nullable=False,
+            server_default="0",
+        ),
+    )
     op.create_table(
         "alert_rules",
         sa.Column("id", sa.Integer(), nullable=False),
@@ -71,3 +80,4 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("alerts")
     op.drop_table("alert_rules")
+    op.drop_column("media_tickets", "token_version")

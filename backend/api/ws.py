@@ -337,13 +337,15 @@ async def websocket_endpoint(ws: WebSocket):
                     await ws.close(code=4001, reason="Session revoked")
                     break
                 continue
+            # Re-check on every inbound message; a non-ping client must not
+            # be able to keep a revoked session alive forever.
+            if not _ws_session_valid(
+                session_user_id,
+                session_token_version,
+            ):
+                await ws.close(code=4001, reason="Session revoked")
+                break
             if data == "ping":
-                if not _ws_session_valid(
-                    session_user_id,
-                    session_token_version,
-                ):
-                    await ws.close(code=4001, reason="Session revoked")
-                    break
                 await ws.send_text(json.dumps({"type": "pong"}))
     except WebSocketDisconnect:
         manager.disconnect(ws)

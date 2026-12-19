@@ -35,6 +35,7 @@ def issue_media_ticket(
         MediaTicket(
             token_hash=_hash_ticket(ticket),
             user_id=user.id,
+            token_version=int(getattr(user, "token_version", 0) or 0),
             scope=scope,
             resource=resource,
             expires_at_epoch=expires_at,
@@ -74,6 +75,8 @@ def consume_media_ticket(
         user is None
         or not getattr(user, "is_active", True)
         or getattr(user, "must_change_password", False)
+        or int(getattr(media_ticket, "token_version", 0) or 0)
+        != int(getattr(user, "token_version", 0) or 0)
     ):
         db.rollback()
         return None

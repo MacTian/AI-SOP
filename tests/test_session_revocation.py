@@ -176,3 +176,34 @@ def test_mjpeg_generator_stops_when_session_is_invalid(
             return None
 
     assert asyncio.run(first_chunk()) is None
+
+
+def test_unredeemed_media_ticket_is_invalid_after_password_change(
+    client,
+    auth_headers,
+):
+    _user, _username, old_headers = _create_ready_user(
+        client,
+        auth_headers,
+        "viewer",
+    )
+    issued = client.post(
+        "/api/auth/media-ticket",
+        headers=old_headers,
+        json={"scope": "snapshot", "resource": "default"},
+    )
+    assert issued.status_code == 200, issued.text
+    ticket = issued.json()["ticket"]
+
+    changed = change_password(
+        client,
+        old_headers["Authorization"].split(" ", 1)[1],
+        TEST_USER_PASSWORD,
+        "Test-User-Rotated-Password-99",
+    )
+    assert changed.status_code == 200, changed.text
+
+    consumed = client.get(
+        f"/video/snapshot?ticket={ticket}&camera_id=default"
+    )
+    assert consumed.status_code == 401
