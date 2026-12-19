@@ -130,6 +130,29 @@ def test_last_optional_step_timeout_still_completes_sop():
     assert instance.current_step is None
 
 
+def test_legacy_instance_check_timeouts_finalizes_last_optional_step():
+    sop = _sop([
+        _step("required", order=0),
+        _step("optional_last", order=1, timeout=0, optional=True),
+    ])
+    engine = StateMachineEngine(strict_order=True)
+    instance = engine.start_sop(sop, camera_id="camera-0")
+    changed, transition = instance.process_event_with_transition(
+        _hit("required")
+    )
+    assert changed is True
+    assert transition.new_status is StepStatus.COMPLETED
+    assert instance.step_statuses["optional_last"] is StepStatus.ACTIVE
+
+    time.sleep(0.01)
+    assert instance.check_timeouts() == []
+    assert instance.step_statuses["optional_last"] is StepStatus.SKIPPED
+    assert instance.is_complete is True
+    assert instance.is_terminal is True
+    assert instance.outcome == "completed"
+    assert instance.completed_at is not None
+
+
 def test_required_timeout_is_terminal_failure_without_success_completed_at():
     sop = _sop([
         _step("required_timed_out", order=0, timeout=0),
@@ -245,6 +268,55 @@ def test_zero_max_total_duration_means_unlimited():
     assert instance.is_terminal is False
 
 
+def test_expired_step_deadline_rejects_a_hit_before_the_sweep_runs():
+    sop = _sop([_step("expired", timeout=0)])
+    engine = StateMachineEngine(strict_order=True)
+    instance = engine.start_sop(sop, camera_id="camera-0")
+    time.sleep(0.01)
+
+    changes, transitions = engine.process_frame_with_transitions(
+        "camera-0",
+        sop.sop_id,
+        [_hit("expired")],
+    )
+
+    assert changes == {"expired": True}
+    assert len(transitions) == 1
+    transition = transitions[0]
+    assert transition.step_id == "expired"
+    assert transition.new_status is StepStatus.TIMEOUT
+    assert transition.reason == "step_timeout"
+    assert transition.source_event is None
+    assert instance.step_statuses["expired"] is StepStatus.TIMEOUT
+    assert instance.is_complete is False
+    assert instance.is_terminal is True
+    assert instance.outcome == "failed"
+    assert instance.completed_at is None
+
+
+def test_expired_total_duration_rejects_a_hit_before_the_sweep_runs():
+    sop = _sop([_step("s1", timeout=60)], max_total_duration=1)
+    engine = StateMachineEngine(strict_order=True)
+    instance = engine.start_sop(sop, camera_id="camera-0")
+    instance.started_at = time.time() - 2
+
+    _, transitions = engine.process_frame_with_transitions(
+        "camera-0",
+        sop.sop_id,
+        [_hit("s1")],
+    )
+
+    assert len(transitions) == 1
+    transition = transitions[0]
+    assert transition.new_status is StepStatus.TIMEOUT
+    assert transition.reason == "max_total_duration"
+    assert instance.step_statuses["s1"] is StepStatus.TIMEOUT
+    assert instance.is_complete is False
+    assert instance.is_terminal is True
+    assert instance.outcome == "failed"
+    assert instance.completed_at is None
+
+
 @pytest.fixture
 def pause_timeout_sweep():
     task = main_mod._timeout_task
@@ -350,6 +422,74 @@ def test_timeout_pipeline_persists_skipped_and_timeout_terminal_events(
         assert stats["completed"] == 0
         assert stats["timeouts"] == 1
         assert stats["completion_rate"] == 0.0
+    finally:
+        client.post(f"/api/monitor/stop/{sop_id}", headers=auth_headers)
+        client.delete(f"/api/sop/{sop_id}", headers=auth_headers)
+
+
+def test_frame_deadline_expiry_persists_timeout_instead_of_completion(
+    client,
+    auth_headers,
+    pause_timeout_sweep,
+):
+    from backend.inference.types import Detection, DetectionResult
+
+    sop_id = f"deadline_{uuid.uuid4().hex[:8]}"
+    payload = {
+        "sop_id": sop_id,
+        "name": "Deadline Before Hit",
+        "version": "1.0",
+        "description": "a hit arriving after step timeout must not complete",
+        "max_total_duration": 600,
+        "steps": [
+            {
+                "step_id": "expired",
+                "name": "Expired",
+                "order": 0,
+                "timeout": 0,
+                "rule": {
+                    "expected_objects": ["person"],
+                    "confirm_frames": 1,
+                },
+            }
+        ],
+    }
+    created = client.post("/api/sop/", json=payload, headers=auth_headers)
+    assert created.status_code == 200, created.text
+    try:
+        started = client.post(
+            f"/api/monitor/start/{sop_id}",
+            headers=auth_headers,
+        )
+        assert started.status_code == 200, started.text
+        time.sleep(0.01)
+        main_mod.inference_engine._on_result_callback(
+            DetectionResult(
+                detections=[
+                    Detection(
+                        class_id=0,
+                        class_name="person",
+                        confidence=0.99,
+                        bbox=(0, 0, 10, 10),
+                    )
+                ]
+            )
+        )
+
+        state = client.get(
+            f"/api/monitor/sop/{sop_id}/state",
+            headers=auth_headers,
+        ).json()
+        assert state["step_statuses"] == {"expired": "timeout"}
+        assert state["outcome"] == "failed"
+        assert state["is_complete"] is False
+        records = client.get(
+            f"/api/monitor/records?sop_id={sop_id}",
+            headers=auth_headers,
+        ).json()["records"]
+        assert len(records) == 1
+        assert records[0]["status"] == "timeout"
+        assert records[0]["details"]["transition"]["reason"] == "step_timeout"
     finally:
         client.post(f"/api/monitor/stop/{sop_id}", headers=auth_headers)
         client.delete(f"/api/sop/{sop_id}", headers=auth_headers)

@@ -3,7 +3,7 @@
 import logging
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 
 from backend.sop.schema import SopDefinition, SopStep
@@ -32,6 +32,11 @@ class StepTransition:
     previous_status: StepStatus
     new_status: StepStatus
     reason: str = "detected"
+    source_event: SopEvent | None = field(
+        default=None,
+        repr=False,
+        compare=False,
+    )
 
 
 class SopInstance:
@@ -139,11 +144,11 @@ class SopInstance:
         """
         self._advance()
 
-    def check_timeouts_detailed(self) -> list[StepTransition]:
-        """Expire due timeouts and return explicit transitions for each change."""
+    def _expire_due_deadlines(self, now: float | None = None) -> list[StepTransition]:
+        """Apply due deadlines without finalizing or advancing the instance."""
         if self.is_terminal:
             return []
-        now = time.time()
+        now = time.time() if now is None else now
         transitions: list[StepTransition] = []
 
         max_duration = self.definition.max_total_duration
@@ -194,6 +199,13 @@ class SopInstance:
                     ))
         return transitions
 
+    def check_timeouts_detailed(self) -> list[StepTransition]:
+        """Expire due timeouts, advance, and return explicit transitions."""
+        transitions = self._expire_due_deadlines()
+        if transitions and self.outcome is None:
+            self._advance()
+        return transitions
+
     def check_timeouts(self) -> list[str]:
         """Compatibility helper: return only timed-out (not skipped) step IDs."""
         return [
@@ -218,7 +230,21 @@ class SopInstance:
         self,
         event: SopEvent,
     ) -> tuple[bool, StepTransition | None]:
-        """Process a detected event. Returns True if it caused a state change.
+        """Compatibility wrapper returning the first transition, if any.
+
+        Callers that need every transition from one deadline sweep should use
+        ``process_event_with_transitions``.
+        """
+        transitions = self.process_event_with_transitions(event)
+        if not transitions:
+            return False, None
+        return True, transitions[0]
+
+    def process_event_with_transitions(
+        self,
+        event: SopEvent,
+    ) -> list[StepTransition]:
+        """Process one detected event and return its explicit transitions.
 
         Hit-frame confirmation: an ACTIVE step only completes after
         `confirm_frames` consecutive matching detections.
@@ -226,15 +252,22 @@ class SopInstance:
         When strict_order is enabled, events for non-current steps are rejected
         to prevent operators from skipping ahead.
 
-        The second return value is an explicit StepTransition for callers that
-        persist or publish state changes; it is None when nothing changed.
+        Returns explicit StepTransition entries for persistence/publishing.
+        Due deadlines are enforced before a hit is accepted, so a matching
+        event arriving between periodic sweeps cannot revive an expired step.
         """
+        deadline_transitions = self._expire_due_deadlines()
+        if deadline_transitions:
+            if self.outcome is None:
+                self._advance()
+            return deadline_transitions
+
         if event.sop_id != self.definition.sop_id:
-            return False, None
+            return []
 
         step_id = event.step_id
         if step_id not in self.step_statuses:
-            return False, None
+            return []
 
         # Strict order: reject events for steps that aren't the current one
         if self.strict_order and self.current_step:
@@ -243,41 +276,47 @@ class SopInstance:
                     f"SOP {self.definition.sop_id}: strict_order rejecting "
                     f"event for {step_id} (current: {self.current_step.step_id})"
                 )
-                return False, None
+                return []
 
         current_status = self.step_statuses[step_id]
         if current_status in (StepStatus.COMPLETED, StepStatus.SKIPPED):
-            return False, None  # Already done
+            return []  # Already done
 
         if event.status == "detected":
             if current_status == StepStatus.PENDING:
                 self.start_step(step_id)
                 self._consecutive_hits[step_id] = 1
-                return True, self._transition(
-                    step_id,
-                    current_status,
-                    StepStatus.ACTIVE,
-                    "detected",
-                )
+                return [
+                    self._transition(
+                        step_id,
+                        current_status,
+                        StepStatus.ACTIVE,
+                        "detected",
+                        source_event=event,
+                    )
+                ]
             elif current_status == StepStatus.ACTIVE:
                 self._consecutive_hits[step_id] += 1
                 confirm_needed = self._get_confirm_frames(step_id)
                 if self._consecutive_hits[step_id] >= confirm_needed:
                     self.complete_step(step_id)
-                    return True, self._transition(
-                        step_id,
-                        current_status,
-                        StepStatus.COMPLETED,
-                        "confirmed",
-                    )
+                    return [
+                        self._transition(
+                            step_id,
+                            current_status,
+                            StepStatus.COMPLETED,
+                            "confirmed",
+                            source_event=event,
+                        )
+                    ]
                 else:
                     logger.debug(
                         f"SOP {self.definition.sop_id}: step {step_id} hit "
                         f"{self._consecutive_hits[step_id]}/{confirm_needed}"
                     )
-                    return False, None
+                    return []
 
-        return False, None
+        return []
 
     def _transition(
         self,
@@ -285,6 +324,8 @@ class SopInstance:
         previous_status: StepStatus,
         new_status: StepStatus,
         reason: str,
+        *,
+        source_event: SopEvent | None = None,
     ) -> StepTransition:
         step = next(
             (item for item in self.definition.steps
@@ -299,6 +340,7 @@ class SopInstance:
             previous_status=previous_status,
             new_status=new_status,
             reason=reason,
+            source_event=source_event,
         )
 
     def reset_step_hits(self, step_id: str):
@@ -454,12 +496,10 @@ class StateMachineEngine:
             changes: dict[str, bool] = {}
             transitions: list[StepTransition] = []
             for event in events:
-                changed, transition = instance.process_event_with_transition(
-                    event
-                )
+                event_transitions = instance.process_event_with_transitions(event)
+                changed = bool(event_transitions)
                 changes[event.step_id] = changed
-                if transition is not None:
-                    transitions.append(transition)
+                transitions.extend(event_transitions)
             return changes, transitions
 
     def check_all_timeouts(self) -> dict[str, list[str]]:
@@ -486,10 +526,6 @@ class StateMachineEngine:
                 transitions = instance.check_timeouts_detailed()
                 if not transitions:
                     continue
-                # Advance under the same lock so concurrent detections cannot
-                # complete a step that expired in this sweep.
-                if instance.outcome is None:
-                    instance.advance()
                 emitted.extend(
                     (transition, instance)
                     for transition in transitions

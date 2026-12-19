@@ -148,3 +148,28 @@ def test_legacy_process_frame_keeps_its_bool_mapping_shape():
     )
 
     assert result == {"s1": True}
+
+
+def test_two_hits_for_one_step_return_two_transitions_with_distinct_sources():
+    engine = StateMachineEngine(strict_order=False)
+    instance = engine.start_sop(
+        _sop(confirm_frames=1),
+        camera_id="camera-0",
+    )
+    first_hit = _hit("s2")
+    second_hit = _hit("s2")
+
+    changes, transitions = engine.process_frame_with_transitions(
+        "camera-0",
+        "transition_test",
+        [first_hit, second_hit],
+    )
+
+    assert changes == {"s2": True}
+    assert [transition.new_status for transition in transitions] == [
+        StepStatus.ACTIVE,
+        StepStatus.COMPLETED,
+    ]
+    assert transitions[0].source_event is first_hit
+    assert transitions[1].source_event is second_hit
+    assert instance.step_statuses["s2"] is StepStatus.COMPLETED

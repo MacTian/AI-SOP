@@ -161,24 +161,37 @@ def _save_record(
         db.close()
 
 
-def _transition_event(event: SopEvent, transition) -> SopEvent:
+def _transition_event(
+    event: SopEvent | None,
+    transition,
+    *,
+    timeout_seconds: int | None = None,
+) -> SopEvent:
     """Build the persistable/publishable event for one state transition."""
-    details = dict(event.details or {})
+    details = dict(event.details or {}) if event is not None else {}
     details["transition"] = {
         "from": transition.previous_status.value,
         "to": transition.new_status.value,
         "reason": transition.reason,
     }
-    details["source_event_id"] = event.event_id
+    if event is not None:
+        details["source_event_id"] = event.event_id
+    if timeout_seconds is not None:
+        details["timeout"] = timeout_seconds
+    timestamp_kwargs = (
+        {"timestamp": event.timestamp}
+        if event is not None
+        else {}
+    )
     effective = SopEvent(
-        sop_id=event.sop_id,
-        step_id=event.step_id,
-        step_name=event.step_name,
+        sop_id=transition.sop_id,
+        step_id=transition.step_id,
+        step_name=transition.step_name,
         status=transition.new_status.value,
-        confidence=event.confidence,
+        confidence=event.confidence if event is not None else 0.0,
         details=details,
         camera_id=transition.camera_id,
-        timestamp=event.timestamp,
+        **timestamp_kwargs,
     )
     effective.details["event_id"] = effective.event_id
     return effective
@@ -287,30 +300,16 @@ def _process_timeouts() -> list[tuple[SopEvent, object]]:
 
     emitted: list[tuple[SopEvent, object]] = []
     for transition, instance in state_machine.check_all_timeouts_detailed():
-        camera_id = transition.camera_id
-        sop_id = transition.sop_id
         steps_by_id = {step.step_id: step for step in instance.definition.steps}
         step = steps_by_id.get(transition.step_id)
         status = transition.new_status.value
-        details = {
-            "timeout": step.timeout if step else None,
-            "transition": {
-                "from": transition.previous_status.value,
-                "to": status,
-                "reason": transition.reason,
-            },
-        }
-        event = SopEvent(
-            sop_id=sop_id,
-            step_id=transition.step_id,
-            step_name=step.name if step else transition.step_id,
-            status=status,
-            camera_id=camera_id,
-            details=details,
+        event = _transition_event(
+            None,
+            transition,
+            timeout_seconds=step.timeout if step else None,
         )
-        details["event_id"] = event.event_id
         alert = alert_manager.process_event(event) if alert_manager else None
-        metrics.record_event(camera_id, event.status)
+        metrics.record_event(transition.camera_id, event.status)
         outbox_messages = [("sop_event", {
             **event.to_dict(),
             "state_changed": True,
@@ -566,20 +565,34 @@ async def lifespan(app: FastAPI):
                 sop_id,
                 events,
             )
-            transition_by_step = {
-                transition.step_id: transition
-                for transition in transitions
-            }
-            for event in events:
-                event.camera_id = camera_id
-                transition = transition_by_step.get(event.step_id)
-                if (
-                    transition is None
-                    or transition.new_status is StepStatus.ACTIVE
-                ):
+            for transition in transitions:
+                if transition.new_status is StepStatus.ACTIVE:
                     continue
 
-                effective_event = _transition_event(event, transition)
+                source_event = transition.source_event
+                if source_event is not None:
+                    source_event.camera_id = camera_id
+                timeout_seconds = None
+                if source_event is None:
+                    instance = state_machine.get_instance(
+                        transition.sop_id,
+                        camera_id=camera_id,
+                    )
+                    if instance is not None:
+                        step = next(
+                            (
+                                item
+                                for item in instance.definition.steps
+                                if item.step_id == transition.step_id
+                            ),
+                            None,
+                        )
+                        timeout_seconds = step.timeout if step else None
+                effective_event = _transition_event(
+                    source_event,
+                    transition,
+                    timeout_seconds=timeout_seconds,
+                )
                 alert = alert_manager.process_event(effective_event)
                 metrics.record_event(camera_id, effective_event.status)
 
