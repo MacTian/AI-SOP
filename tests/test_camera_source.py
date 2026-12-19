@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from backend.camera.source import CameraSource
 
 
@@ -21,7 +23,7 @@ def test_parse_file_path():
     source = CameraSource.parse("/tmp/line-1.mp4")
 
     assert source.kind == "file"
-    assert source.open_value == "/tmp/line-1.mp4"
+    assert source.open_value == str(Path("/tmp/line-1.mp4"))
     assert source.label == "file:/tmp/line-1.mp4"
 
 

@@ -164,6 +164,43 @@ def test_required_timeout_is_terminal_failure_without_success_completed_at():
     assert instance.get_state_dict()["outcome"] == "failed"
 
 
+def test_non_strict_optional_timeout_does_not_fail_another_active_step():
+    sop = _sop([
+        _step("optional_a", order=0, timeout=0, optional=True),
+        _step("required_b", order=1, timeout=60),
+    ])
+    engine = StateMachineEngine(strict_order=False)
+    instance = engine.start_sop(sop, camera_id="camera-0")
+
+    changed, transition = instance.process_event_with_transition(
+        _hit("required_b")
+    )
+    assert changed is True
+    assert transition.new_status is StepStatus.ACTIVE
+    assert instance.step_statuses["optional_a"] is StepStatus.ACTIVE
+    assert instance.step_statuses["required_b"] is StepStatus.ACTIVE
+
+    time.sleep(0.01)
+    transitions = engine.check_all_timeouts_detailed()
+    assert len(transitions) == 1
+    transition, _ = transitions[0]
+    assert transition.step_id == "optional_a"
+    assert transition.new_status is StepStatus.SKIPPED
+    assert instance.step_statuses["required_b"] is StepStatus.ACTIVE
+    assert instance.is_terminal is False
+    assert instance.outcome is None
+    assert instance.completed_at is None
+
+    changed, transition = instance.process_event_with_transition(
+        _hit("required_b")
+    )
+    assert changed is True
+    assert transition.new_status is StepStatus.COMPLETED
+    assert instance.is_complete is True
+    assert instance.is_terminal is True
+    assert instance.outcome == "completed"
+
+
 def test_max_total_duration_expires_all_unfinished_steps_once():
     sop = _sop(
         [

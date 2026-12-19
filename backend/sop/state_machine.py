@@ -111,7 +111,13 @@ class SopInstance:
                 self.current_step_index = i
                 self.start_step(step.step_id)
                 return
-        # No more pending steps: success requires every step completed/skipped.
+        # Non-strict mode may have another step in flight; it is still work
+        # remaining, so do not finalize the SOP yet.
+        for i, step in enumerate(self.definition.steps):
+            if self.step_statuses[step.step_id] == StepStatus.ACTIVE:
+                self.current_step_index = i
+                return
+        # No pending or active steps: success requires every step done/skipped.
         self.current_step_index = len(self.definition.steps)
         self.finished_at = time.time()
         if self.is_complete:
