@@ -688,8 +688,9 @@ export SOP_INTEGRATION_ACK_TOKEN=device-secret   # 监控服务侧
 python -m bridge.main
 ```
 
-Docker：`docker compose --profile bridge up`。Compose 会启动内置 `sop-broker`，并让监控服务与
-bridge 通过容器网络通信；如需连接外部 Broker，在 `.env` 中覆盖 `SOP_MQTT_BROKER`。生产
+Docker：先在 `.env` 启用 `SOP_MQTT_BROKER=sop-broker`（或填写外部 Broker 地址），再执行
+`docker compose --profile bridge up`。只有该 profile 才会启动内置 `sop-broker`；默认栈不会
+隐式创建 MQTT sink，未配置任何 sink 时 Outbox/健康检查明确显示 `unconfigured`。生产
 Compose 通过 `env_file: .env` 把未被 `environment` 固定默认值的运行时变量传入容器，并用 `sop-runtime`、
 `sop-datasets`、`sop-trained-models` 卷持久化绑定、死信、数据集和训练模型（这三个路径由 Compose 固定，
 如需改路径请编辑 Compose 或直接运行应用）；重建容器或升级镜像前

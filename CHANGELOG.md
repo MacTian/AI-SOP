@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Backfill `media_tickets.token_version` for existing SQLite databases during
+  startup so upgrades from v0.3.0 keep WebSocket and MJPEG media tickets
+  working; register alert models in Alembic's environment metadata.
+- Copy dataset snapshots as real files so training label remapping cannot
+  mutate the original uploaded dataset through hard links.
+- Honor `SOP_DEFAULT_CONFIRM_FRAMES` for new schema rules and YAML
+  definitions without an explicit `confirm_frames`.
+- Isolate alert persistence failures from the main terminal-record and
+  outbox path, keep transient failure counters, stop loading all alert
+  history into memory, and bound in-memory history.
+- Start the bundled MQTT broker only in the explicit `bridge` profile; the
+  default Compose stack no longer creates an implicit MQTT sink.
+- Check Modbus exception responses on writes and disconnect failed clients
+  before retry.
+
 ## 0.3.1 - 2026-12-20
 
 ### Added

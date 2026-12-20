@@ -26,13 +26,14 @@ services:
       SOP_BINDINGS_PATH: "/app/runtime/sop_bindings.yaml"
       SOP_DEAD_LETTER_PATH: "/app/runtime/dead_letters.jsonl"
       SOP_MODELS_DIR: "/app/trained_models"
-      # The bundled broker keeps --profile bridge and the default stack aligned.
-      SOP_MQTT_BROKER: "${SOP_MQTT_BROKER:-sop-broker}"
+      # Empty by default: no implicit integration until the operator opts in.
+      SOP_MQTT_BROKER: "${SOP_MQTT_BROKER:-}"
       SOP_INTEGRATION_ACK_TOKEN: "${SOP_INTEGRATION_ACK_TOKEN:-}"
     restart: unless-stopped
 
   sop-broker:
     image: eclipse-mosquitto:2.0
+    profiles: ["bridge"]
     volumes:
       - ./bridge/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
     restart: unless-stopped

@@ -125,7 +125,10 @@ class SopManager:
                     expected_actions=rule_data.get("expected_actions", []),
                     min_confidence=rule_data.get("min_confidence", 0.5),
                     required_count=rule_data.get("required_count", 1),
-                    confirm_frames=rule_data.get("confirm_frames", 3),
+                    confirm_frames=rule_data.get(
+                        "confirm_frames",
+                        settings.default_confirm_frames,
+                    ),
                 ),
             )
             steps.append(step)

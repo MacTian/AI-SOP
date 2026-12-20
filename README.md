@@ -716,9 +716,10 @@ export SOP_INTEGRATION_ACK_TOKEN=device-secret   # on the monitor service
 python -m bridge.main
 ```
 
-With Docker: `docker compose --profile bridge up`. Compose starts the bundled
-`sop-broker` and connects the monitor and bridge on the Compose network; set
-`SOP_MQTT_BROKER` in `.env` to point at an external broker instead. Production
+With Docker: enable `SOP_MQTT_BROKER=sop-broker` (or an external broker address)
+in `.env`, then run `docker compose --profile bridge up`. Only this profile
+starts the bundled `sop-broker`; the default stack creates no implicit MQTT
+sink and reports `unconfigured` when no sink is configured. Production
 Compose passes documented runtime variables that are not pinned by
 `environment` through `env_file: .env` and persists bindings, dead letters, datasets, and trained models in the
 `sop-runtime`, `sop-datasets`, and `sop-trained-models` volumes. Back up those

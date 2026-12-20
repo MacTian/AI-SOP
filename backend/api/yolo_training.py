@@ -587,14 +587,6 @@ def _detect_segmentation(labels_dir: Path) -> bool:
     return False
 
 
-def _link_or_copy(source: str, destination: str) -> str:
-    try:
-        os.link(source, destination)
-        return destination
-    except OSError:
-        return shutil.copy2(source, destination)
-
-
 def _create_dataset_snapshot(dataset_dir: str | Path) -> Path:
     source = Path(dataset_dir).resolve()
     if not source.is_dir():
@@ -602,11 +594,9 @@ def _create_dataset_snapshot(dataset_dir: str | Path) -> Path:
     snapshots = DATASETS_DIR / ".snapshots"
     snapshots.mkdir(parents=True, exist_ok=True)
     snapshot = snapshots / f"{source.name}-{uuid4().hex}"
-    shutil.copytree(
-        source,
-        snapshot,
-        copy_function=_link_or_copy,
-    )
+    # Always make real copies: training may rewrite labels/data.yaml during
+    # class-ID remapping, and hard links would mutate the uploaded dataset.
+    shutil.copytree(source, snapshot)
     return snapshot
 
 

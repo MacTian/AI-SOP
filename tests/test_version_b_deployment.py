@@ -107,7 +107,7 @@ def test_production_compose_passes_env_and_persists_all_runtime_state():
     assert environment["SOP_BINDINGS_PATH"] == "/app/runtime/sop_bindings.yaml"
     assert environment["SOP_DEAD_LETTER_PATH"] == "/app/runtime/dead_letters.jsonl"
     assert environment["SOP_MODELS_DIR"] == "/app/trained_models"
-    assert environment["SOP_MQTT_BROKER"] == "${SOP_MQTT_BROKER:-sop-broker}"
+    assert environment["SOP_MQTT_BROKER"] == "${SOP_MQTT_BROKER:-}"
     assert "SOP_INTEGRATION_ACK_TOKEN" in environment
     for volume in ("sop-runtime", "sop-datasets", "sop-trained-models"):
         assert volume in compose["volumes"]
@@ -119,8 +119,8 @@ def test_bridge_profile_wires_internal_services():
     )
     services = compose["services"]
     assert "sop-broker" in services
-    # The bundled broker is always available for the default monitor sink.
-    assert not services["sop-broker"].get("profiles")
+    # Broker starts only when the Bridge profile is explicitly enabled.
+    assert services["sop-broker"]["profiles"] == ["bridge"]
     bridge = services["sop-bridge"]
     env = bridge["environment"]
     if isinstance(env, dict):
@@ -137,9 +137,9 @@ def test_bridge_profile_wires_internal_services():
         for name, service in services.items()
         if name != "sop-bridge"
     ) is False
-    # The monitor talks to the broker, not to a host-local bridge.
+    # Default stack has no implicit MQTT sink; bridge setups opt in via .env.
     assert services["sop-monitor"]["environment"]["SOP_MQTT_BROKER"] == (
-        "${SOP_MQTT_BROKER:-sop-broker}"
+        "${SOP_MQTT_BROKER:-}"
     )
 
 

@@ -5,6 +5,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from uuid import uuid4
 
 from backend.config import settings
 from backend.extractor.event import SopEvent
@@ -53,17 +54,21 @@ class AlertManager:
         self._rules: dict[str, AlertRule] = {}  # "sop_id:step_id" -> rule
         self._on_alert_callback = None
         self._counter = 0
+        self._persistence_failures = 0
+        self._last_persistence_error: str | None = None
         self._lock = threading.RLock()
         if self._store is not None:
             self._rules = {
                 f"{rule.sop_id}:{rule.step_id}": rule
                 for rule in self._store.list_rules()
             }
-            self._alerts = self._store.list_alerts()
-            self._counter = max(
-                self._store.next_alert_number() - 1,
-                0,
-            )
+    @property
+    def persistence_failures(self) -> int:
+        return self._persistence_failures
+
+    @property
+    def last_persistence_error(self) -> str | None:
+        return self._last_persistence_error
 
     def set_callback(self, callback):
         """Register callback for new alerts: callback(Alert)."""
@@ -154,8 +159,19 @@ class AlertManager:
         )
 
         if self._store is not None:
-            alert.alert_id = self._store.add_alert(alert)
-        self._alerts.append(alert)
+            try:
+                alert.alert_id = self._store.add_alert(alert)
+            except Exception as exc:
+                # Alert persistence is an optional side channel; it must not
+                # abort the caller's terminal record/outbox persistence.
+                self._persistence_failures += 1
+                self._last_persistence_error = str(exc)
+                alert.alert_id = f"alert-unsaved-{uuid4().hex[:12]}"
+                logger.exception("Alert persistence failed: %s", exc)
+        else:
+            self._alerts.append(alert)
+            if len(self._alerts) > 1000:
+                del self._alerts[:-1000]
         self._last_alert_time[key] = now
         logger.warning(f"Alert [{level}]: {alert.message}")
 

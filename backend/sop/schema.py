@@ -2,6 +2,8 @@
 
 from pydantic import BaseModel, Field
 
+from backend.config import settings
+
 
 class StepRule(BaseModel):
     """Detection rule for a single SOP step."""
@@ -11,7 +13,7 @@ class StepRule(BaseModel):
     min_confidence: float = Field(default=0.5, ge=0, le=1)
     required_count: int = Field(default=1, ge=1, le=100)
     confirm_frames: int = Field(
-        default=3,
+        default_factory=lambda: int(settings.default_confirm_frames),
         ge=1,
         le=10000,
     )  # consecutive matching frames needed to confirm step completion

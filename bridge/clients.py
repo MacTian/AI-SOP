@@ -67,10 +67,31 @@ class ModbusTagClient:
         address = int(address)
         value = int(value)
         try:
-            self._client.write_register(address, value, slave=self.unit)
-        except TypeError:
-            # pymodbus >= 3.7 renamed the keyword.
-            self._client.write_register(address, value, device_id=self.unit)
+            try:
+                response = self._client.write_register(
+                    address,
+                    value,
+                    slave=self.unit,
+                )
+            except TypeError:
+                # pymodbus >= 3.7 renamed the keyword.
+                response = self._client.write_register(
+                    address,
+                    value,
+                    device_id=self.unit,
+                )
+        except Exception:
+            self._disconnect()
+            raise
+        if (
+            response is not None
+            and hasattr(response, "isError")
+            and response.isError()
+        ):
+            self._disconnect()
+            raise RuntimeError(
+                f"Modbus write failed at address {address}"
+            )
 
     def read(self, address: int) -> bool:
         self._ensure_connected()
@@ -97,3 +118,11 @@ class ModbusTagClient:
     def _ensure_connected(self):
         if self._client is None:
             self.connect()
+
+    def _disconnect(self):
+        client, self._client = self._client, None
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass

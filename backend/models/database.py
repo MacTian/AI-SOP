@@ -144,6 +144,23 @@ def _run_migrations():
         except Exception as e:
             logger.debug(f"Migration check skipped: {e}")
 
+        # Existing v0.3.0 SQLite databases predate the token_version binding
+        # on media tickets. A failed upgrade here would break media auth,
+        # so surface the error instead of silently continuing.
+        media_columns = {
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(media_tickets)"))
+        }
+        if "token_version" not in media_columns:
+            conn.execute(text(
+                "ALTER TABLE media_tickets "
+                "ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0"
+            ))
+            conn.commit()
+            logger.info(
+                "Migration: added token_version column to media_tickets"
+            )
+
         try:
             result = conn.execute(text("PRAGMA table_info(users)"))
             columns = {row[1] for row in result}
