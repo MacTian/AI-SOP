@@ -161,7 +161,10 @@ def record_ack(
 ):
     existing = (
         db.query(IntegrationAck)
-        .filter(IntegrationAck.event_id == request.event_id)
+        .filter(
+            IntegrationAck.event_id == request.event_id,
+            IntegrationAck.sink == request.sink,
+        )
         .first()
     )
     actor = (
@@ -188,7 +191,10 @@ def record_ack(
         db.rollback()
         existing = (
             db.query(IntegrationAck)
-            .filter(IntegrationAck.event_id == request.event_id)
+            .filter(
+                IntegrationAck.event_id == request.event_id,
+                IntegrationAck.sink == request.sink,
+            )
             .first()
         )
         if existing is None:
@@ -211,11 +217,30 @@ def record_ack(
 
 def _merge_existing_ack(db, existing, request, actor):
     """Apply an idempotent ack update to an existing row."""
-    if request.status == "acked" and existing.status != "acked":
-        existing.status = "acked"
-        existing.acked_at = datetime.now(timezone.utc)
+    allowed = {
+        "pending": {"pending", "acked", "timeout", "failed"},
+        "timeout": {"timeout", "acked"},
+        "failed": {"failed", "acked"},
+        "acked": {"acked"},
+    }
+    if request.status not in allowed.get(existing.status, set()):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Invalid ack transition for {request.sink}: "
+                f"{existing.status} -> {request.status}"
+            ),
+        )
+    changed = request.status != existing.status
+    detail_changed = bool(
+        request.detail and request.detail != (existing.detail or {})
+    )
+    if changed or detail_changed:
+        existing.status = request.status
         if request.detail:
             existing.detail = request.detail
+        if request.status == "acked" and existing.acked_at is None:
+            existing.acked_at = datetime.now(timezone.utc)
         record_audit(
             db,
             actor=actor,
@@ -233,6 +258,7 @@ def list_acks(
     limit: int = Query(default=100, ge=1, le=1000),
     status: str | None = None,
     event_id: str | None = None,
+    sink: str | None = None,
     db: Session = Depends(get_db),
 ):
     query = db.query(IntegrationAck)
@@ -240,6 +266,8 @@ def list_acks(
         query = query.filter(IntegrationAck.status == status)
     if event_id:
         query = query.filter(IntegrationAck.event_id == event_id)
+    if sink:
+        query = query.filter(IntegrationAck.sink == sink)
     acks = (
         query.order_by(IntegrationAck.id.desc())
         .limit(limit)

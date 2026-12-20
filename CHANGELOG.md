@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- Make integration ACKs unique per `(event_id, sink)`, queryable by sink, and
+  enforce forward-only pending → timeout/failed → acked transitions with
+  conflict rejection after acked. Rebuild legacy SQLite ACK tables.
+- Re-enqueue `outbox` dead letters to all configured sinks with the original
+  event_id, persist that ID in dead-letter records, and check MQTT publish
+  return codes plus QoS 1 acknowledgement.
 - Reject empty definitions, blank step IDs, and duplicate step IDs in the SOP
   schema; repair training step reorder so every step appears exactly once.
 - Route offline video analysis and auto-labeling through the ModelManager's

@@ -213,6 +213,14 @@ class EventDispatcher:
         return all(worker.stop(flush_timeout) for worker in self._workers)
 
     def replay(self, sink_name: str, event_type: str, payload: dict) -> bool:
+        if sink_name == "outbox":
+            if not self._workers:
+                return False
+            payload.setdefault("event_id", uuid4().hex)
+            return all(
+                worker.enqueue(event_type, payload)
+                for worker in self._workers
+            )
         for worker in self._workers:
             if worker.name == sink_name:
                 return worker.enqueue(event_type, payload)
@@ -327,11 +335,22 @@ class MQTTSink:
                 "username": self.username,
                 "password": self.password or "",
             }
-        self._publish(
+        info = self._publish(
             self.topic,
             json.dumps(envelope, ensure_ascii=False),
             **kwargs,
         )
+        if info is None:
+            return
+        rc = getattr(info, "rc", 0)
+        if rc not in (0, None):
+            raise RuntimeError(f"MQTT publish failed with rc={rc}")
+        wait = getattr(info, "wait_for_publish", None)
+        if callable(wait):
+            wait(timeout=5.0)
+        is_published = getattr(info, "is_published", None)
+        if callable(is_published) and not is_published():
+            raise RuntimeError("MQTT publish was not acknowledged")
 
 
 def build_envelope(event_type: str, payload: dict) -> dict:

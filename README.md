@@ -730,6 +730,10 @@ the bridge deduplicates by `event_id`, tracks pending acks, and posts
 as `failed`. If the PLC keeps its ack tag at `1` until the next event, set
 `ack_mode: edge` on the mapping so the bridge clears the tag before writing a
 new status.
+ACKs are a passive per-`(event_id, sink)` ledger with forward-only transitions
+(pending → timeout/failed → acked). Outbox `delivered` means the sink call
+succeeded (MQTT QoS 1 waits for publish acknowledgement); it is not proof that
+the PLC executed the action.
 
 The bridge persists pending writes and completed event IDs in
 `BRIDGE_STATE_PATH` (default `bridge/bridge-state.db`). Keep this file on

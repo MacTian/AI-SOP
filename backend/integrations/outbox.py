@@ -169,10 +169,12 @@ class OutboxWorker:
         if self.dead_letter_store is None:
             return
         try:
+            payload = dict(row.payload or {})
+            payload["event_id"] = row.event_id
             self.dead_letter_store.append(
                 sink_name="outbox",
                 event_type=row.event_type,
-                payload=dict(row.payload or {}),
+                payload=payload,
                 error=row.last_error or "delivery failed",
             )
         except Exception as exc:

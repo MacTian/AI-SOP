@@ -698,6 +698,8 @@ Compose 通过 `env_file: .env` 把未被 `environment` 固定默认值的运行
 `event_id` 去重、跟踪 pending ack，并只回写一次 `acked` 或 `timeout`；
 重试后仍写失败会上报 `failed`。若 PLC 的 ack tag 在确认后保持为 `1`，
 在 mapping 上设置 `ack_mode: edge`，bridge 会在写入下一状态前先复位它。
+ACK 是按 `(event_id, sink)` 独立记录、只允许正向推进（pending→timeout/failed→acked）的被动确认台账；
+Outbox 的 `delivered` 表示已成功调用该 sink（MQTT QoS 1 会等待发布确认），不等同于 PLC 已执行。
 
 Bridge 将 pending 和已完成 `event_id` 持久化到 `BRIDGE_STATE_PATH`
 （默认 `bridge/bridge-state.db`）。该文件必须放在可靠磁盘上；MQTT 使用

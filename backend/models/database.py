@@ -165,6 +165,49 @@ def _run_migrations():
                 "Migration: added token_version column to media_tickets"
             )
 
+        ack_indexes = conn.execute(
+            text("PRAGMA index_list(integration_acks)")
+        ).fetchall()
+        legacy_ack_unique = any(
+            row[1] == "ix_integration_acks_event_id" and bool(row[2])
+            for row in ack_indexes
+        )
+        if legacy_ack_unique:
+            conn.execute(text(
+                "ALTER TABLE integration_acks RENAME TO integration_acks_v031"
+            ))
+            conn.execute(text(
+                "CREATE TABLE integration_acks ("
+                "id INTEGER NOT NULL PRIMARY KEY, "
+                "event_id VARCHAR NOT NULL, "
+                "sink VARCHAR NOT NULL, "
+                "status VARCHAR NOT NULL, "
+                "detail JSON, "
+                "created_at DATETIME, "
+                "acked_at DATETIME, "
+                "CONSTRAINT uq_integration_ack_event_sink "
+                "UNIQUE (event_id, sink))"
+            ))
+            conn.execute(text(
+                "INSERT INTO integration_acks "
+                "(id, event_id, sink, status, detail, created_at, acked_at) "
+                "SELECT id, event_id, sink, status, detail, created_at, acked_at "
+                "FROM integration_acks_v031"
+            ))
+            conn.execute(text("DROP TABLE integration_acks_v031"))
+            conn.execute(text(
+                "CREATE INDEX ix_integration_acks_id "
+                "ON integration_acks (id)"
+            ))
+            conn.execute(text(
+                "CREATE INDEX ix_integration_acks_event_id "
+                "ON integration_acks (event_id)"
+            ))
+            conn.commit()
+            logger.info(
+                "Migration: rebuilt integration_acks with (event_id, sink) uniqueness"
+            )
+
         try:
             result = conn.execute(text("PRAGMA table_info(users)"))
             columns = {row[1] for row in result}

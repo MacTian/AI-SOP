@@ -155,7 +155,7 @@ def test_postgres_0005_to_0006_locks_legacy_default_admin():
         version = db.execute(
             text("SELECT version_num FROM alembic_version")
         ).scalar_one()
-        assert version == "0008_alert_persistence"
+        assert version == "0010_ack_per_sink"
         admin.hashed_password = bcrypt.hashpw(
             b"Test-Admin-Initial-42",
             bcrypt.gensalt(),
@@ -225,7 +225,7 @@ def test_postgres_0006_to_0007_flags_broken_admin_hash():
         version = db.execute(
             text("SELECT version_num FROM alembic_version")
         ).scalar_one()
-        assert version == "0008_alert_persistence"
+        assert version == "0010_ack_per_sink"
     finally:
         db.close()
 
