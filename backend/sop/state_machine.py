@@ -177,7 +177,7 @@ class SopInstance:
         for step in self.definition.steps:
             if self.step_statuses[step.step_id] == StepStatus.ACTIVE:
                 start = self._step_start_times.get(step.step_id, self.started_at)
-                if now - start > step.timeout:
+                if now - start >= step.timeout:
                     if step.is_optional:
                         new_status = StepStatus.SKIPPED
                         reason = "optional_timeout"
