@@ -18,7 +18,7 @@ def test_version_is_consistent_across_runtime_and_frontend():
     )
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 
-    assert __version__ == "0.3.0"
+    assert __version__ == "0.3.1"
     assert package["version"] == __version__
     assert package_lock["version"] == __version__
     assert package_lock["packages"][""]["version"] == __version__

@@ -1,9 +1,43 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 - 2026-12-20
+
+### Added
+
+- Persist alert rules, alert history, and acknowledgements in the database
+  through `AlertStore`; allocate alert IDs from database-generated row IDs,
+  preserve UTC timestamps on SQLite, and migrate both tables in
+  `0008_alert_persistence`.
+- Add persistent Compose volumes for runtime bindings and dead letters,
+  datasets, and trained models; bundle a private Mosquitto broker for the
+  Bridge profile.
+- Add explicit zero-sink observability (`configured`, `unconfigured` outbox
+  status, and failed `deliver_once`) instead of recording synthetic
+  deliveries.
 
 ### Fixed
 
+- Persist terminal step transitions only, so completed steps produce one
+  `completed` record and accurate completion statistics while repeated
+  matching frames no longer grow the record table.
+- Enforce optional-step skipping, required-step timeout failure, whole-SOP
+  `max_total_duration`, and due-deadline checks before accepting a hit;
+  expose terminal `outcome` and prevent contradictory `completed_at` values.
+- Make the four built-in SOP templates fail-closed examples with unique
+  action requirements, object/gesture conditions, and explicit calibration
+  warnings; enable strict order by default.
+- Use explicit UTF-8 for SOP YAML and training text IO and make camera path
+  assertions platform-neutral.
+- Revoke active WebSockets and MJPEG streams after user deactivation,
+  reactivation, role changes, or password changes; bump token versions for
+  each and bind unredeemed media tickets to the issuing token version.
+- Forward documented runtime settings through Compose `.env`, make Bridge
+  follow `SOP_MQTT_BROKER`, filter non-SOP envelopes on the shared MQTT
+  topic, and use the paho-mqtt v2 callback API.
+- Include outbox, alert, and media-ticket state in the SQLite-to-PostgreSQL
+  copier; require an Alembic-head target, copy in one transaction, avoid
+  DDL during dry-run, and make `--force` a documented no-op that never
+  overwrites a non-empty target.
 - Broadcast a `sop_state` update immediately when the demo SOP auto-restarts,
   so the dashboard shows the replay cycle from `0%` instead of waiting for the
   next detection event.
@@ -21,6 +55,11 @@
 
 ### Tests
 
+- Add regressions for terminal transition persistence, optional/total
+  duration outcomes, deadline-before-hit races, template negative samples,
+  alert persistence and ID allocation, WebSocket/MJPEG/ticket revocation,
+  zero-sink outbox state, Compose/bridge wiring, UTF-8 IO, and migration
+  coverage.
 - Guard `ultralytics.*` imports through detection, assert lockfile versions,
   cover all demo replay branches, and add configuration/workflow/accessibility
   contracts.

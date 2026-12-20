@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with th
 - **后端**: FastAPI + SQLAlchemy + SQLite + PyTorch
 - **前端**: Vue 3 + Pinia + Vue Router + TailwindCSS + ECharts + Vite
 - **AI**: YOLOv8 (目标检测) + MediaPipe Hand Landmarker (手部关键点) + LSTM (时序动作识别)
-- **版本**: 0.1.0
+- **版本**: 0.3.1
 
 ## Development Commands
 
