@@ -17,7 +17,10 @@ def _create_engine():
     if backend == "sqlite":
         return create_engine(
             settings.database_url,
-            connect_args={"check_same_thread": False},
+            connect_args={
+                "check_same_thread": False,
+                "timeout": 30,
+            },
         )
     return create_engine(
         settings.database_url,
@@ -72,6 +75,7 @@ def init_db():
         integration_ack,
         media_ticket,
         outbox,
+        sop_run,
         user,
     )
     if engine.dialect.name != "sqlite":

@@ -6,6 +6,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     DateTime,
+    Float,
     Integer,
     JSON,
     String,
@@ -52,3 +53,13 @@ class AlertRecord(Base):
     )
     acknowledged = Column(Boolean, nullable=False, default=False)
     repeat_count = Column(Integer, nullable=False, default=1)
+
+
+class AlertState(Base):
+    """Persisted cooldown/escalation counters for one camera-step key."""
+
+    __tablename__ = "alert_states"
+
+    state_key = Column(String, primary_key=True)
+    last_alert_time_epoch = Column(Float, nullable=False, default=0.0)
+    repeat_count = Column(Integer, nullable=False, default=0)

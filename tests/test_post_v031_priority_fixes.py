@@ -80,11 +80,17 @@ def test_alert_store_failure_does_not_raise_into_detection_pipeline():
         def list_alerts(self):
             raise AssertionError("startup must not load all alert history")
 
+        def list_alert_states(self):
+            return {}
+
         def next_alert_number(self):
             raise AssertionError("persistent IDs come from database rows")
 
         def add_alert(self, alert):
             raise RuntimeError("alert table unavailable")
+
+        def save_alert_state(self, key, last_time, repeat_count):
+            raise RuntimeError("alert state table unavailable")
 
     callbacks = []
     manager = AlertManager(store=FailingStore())
@@ -100,8 +106,8 @@ def test_alert_store_failure_does_not_raise_into_detection_pipeline():
     assert alert is not None
     assert alert.alert_id.startswith("alert-unsaved-")
     assert callbacks == [alert]
-    assert manager.persistence_failures == 1
-    assert "alert table unavailable" in manager.last_persistence_error
+    assert manager.persistence_failures == 2
+    assert "alert state table unavailable" in manager.last_persistence_error
 
 
 def test_modbus_write_raises_on_exception_response():

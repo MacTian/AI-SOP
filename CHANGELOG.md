@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- Persist terminal SOP instances in `sop_runs` with definition version/hash,
+  completed/skipped counts, failed step IDs, and timestamps. Completion stats
+  now report `completion_rate` from completed/terminal runs, while legacy
+  step-event ratios remain separately named (`step_completion_rate`).
+- Persist alert cooldown timestamps and escalation repeat counters in
+  `alert_states` so restarts do not reset suppression or escalation timing.
 - Backfill `media_tickets.token_version` for existing SQLite databases during
   startup so upgrades from v0.3.0 keep WebSocket and MJPEG media tickets
   working; register alert models in Alembic's environment metadata.

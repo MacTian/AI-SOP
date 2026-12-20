@@ -5,6 +5,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from enum import Enum
+from uuid import uuid4
 
 from backend.sop.schema import SopDefinition, SopStep
 from backend.extractor.event import SopEvent
@@ -51,6 +52,7 @@ class SopInstance:
         self.definition = definition
         self.strict_order = strict_order
         self.camera_id = camera_id
+        self.run_id = uuid4().hex
         self.current_step_index: int = 0
         self.step_statuses: dict[str, StepStatus] = {
             step.step_id: StepStatus.PENDING for step in definition.steps

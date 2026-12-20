@@ -19,6 +19,7 @@ import backend.models.integration_ack  # noqa: E402,F401
 import backend.models.media_ticket  # noqa: E402,F401
 import backend.models.outbox  # noqa: E402,F401
 import backend.models.record  # noqa: E402,F401
+import backend.models.sop_run  # noqa: E402,F401
 import backend.models.user  # noqa: E402,F401
 
 config = context.config

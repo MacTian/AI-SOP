@@ -114,6 +114,33 @@ def test_managers_allocate_db_backed_alert_ids_without_collision(tmp_path):
     ]
 
 
+def test_cooldown_and_escalation_state_survive_restart(tmp_path):
+    store = _runtime(tmp_path)
+    first = AlertManager(cooldown=300, store=AlertStore(store.session_factory))
+    first.add_rule(AlertRule(
+        sop_id="assembly",
+        step_id="s1",
+        level="warning",
+        escalation_count=3,
+        cooldown=300,
+    ))
+
+    initial = first.process_event(_event("s1"))
+    assert initial is not None
+    assert initial.level == "warning"
+    assert first.process_event(_event("s1")) is None
+
+    restarted = AlertManager(
+        cooldown=300,
+        store=AlertStore(store.session_factory),
+    )
+    escalated = restarted.process_event(_event("s1"))
+    assert escalated is not None
+    assert escalated.alert_id == "alert-2"
+    assert escalated.level == "error"
+    assert restarted.process_event(_event("s1")) is None
+
+
 def test_application_alert_api_uses_persistent_store(
     client,
     auth_headers,

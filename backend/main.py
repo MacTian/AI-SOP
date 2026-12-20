@@ -1,10 +1,12 @@
 """FastAPI application entry point."""
 
 import asyncio
+import hashlib
 import logging
 import time
 import numpy as np
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 from pathlib import Path
 
@@ -39,6 +41,7 @@ from backend.inference.temporal_runtime import TemporalPrediction, TemporalRunti
 from backend.inference.health import build_inference_health
 from backend.models.database import init_db, SessionLocal
 from backend.models.record import OperationRecord
+from backend.models.sop_run import SopRun
 from backend.observability.metrics import metrics
 from backend.integrations.events import EventDispatcher, build_event_dispatcher
 from backend.integrations.outbox import (
@@ -157,6 +160,76 @@ def _save_record(
         db.rollback()
         record_outbox_store_failure(str(e))
         logger.error(f"Failed to save record: {e}")
+        return False
+    finally:
+        db.close()
+
+
+def _persist_sop_run(instance) -> bool:
+    """Persist one terminal SOP instance outcome, idempotently by run_id."""
+    if not getattr(instance, "is_terminal", False):
+        return False
+    db = SessionLocal()
+    try:
+        existing = (
+            db.query(SopRun.id)
+            .filter(SopRun.run_id == instance.run_id)
+            .first()
+        )
+        if existing is not None:
+            return False
+        definition_json = instance.definition.model_dump_json()
+        finished_epoch = instance.finished_at or time.time()
+        db.add(SopRun(
+            run_id=instance.run_id,
+            sop_id=instance.definition.sop_id,
+            camera_id=str(instance.camera_id),
+            outcome=instance.outcome,
+            definition_version=instance.definition.version,
+            definition_hash=hashlib.sha256(
+                definition_json.encode("utf-8")
+            ).hexdigest(),
+            started_at=datetime.fromtimestamp(
+                instance.started_at,
+                tz=timezone.utc,
+            ),
+            finished_at=datetime.fromtimestamp(
+                finished_epoch,
+                tz=timezone.utc,
+            ),
+            completed_at=(
+                datetime.fromtimestamp(
+                    instance.completed_at,
+                    tz=timezone.utc,
+                )
+                if instance.completed_at is not None
+                else None
+            ),
+            total_steps=len(instance.definition.steps),
+            completed_step_count=sum(
+                1
+                for status in instance.step_statuses.values()
+                if status.value == "completed"
+            ),
+            skipped_step_count=sum(
+                1
+                for status in instance.step_statuses.values()
+                if status.value == "skipped"
+            ),
+            failed_step_ids=[
+                step_id
+                for step_id, status in instance.step_statuses.items()
+                if status.value in {"timeout", "error"}
+            ],
+        ))
+        db.commit()
+        return True
+    except Exception:
+        db.rollback()
+        logger.exception(
+            "Failed to persist terminal SOP run %s",
+            instance.run_id,
+        )
         return False
     finally:
         db.close()
@@ -300,6 +373,7 @@ def _process_timeouts() -> list[tuple[SopEvent, object]]:
         return []
 
     emitted: list[tuple[SopEvent, object]] = []
+    terminal_instances: dict[str, object] = {}
     for transition, instance in state_machine.check_all_timeouts_detailed():
         steps_by_id = {step.step_id: step for step in instance.definition.steps}
         step = steps_by_id.get(transition.step_id)
@@ -320,7 +394,11 @@ def _process_timeouts() -> list[tuple[SopEvent, object]]:
             outbox_messages.append(("alert", _alert_payload(alert)))
         _save_record(event, outbox_messages=outbox_messages)
         emitted.append((event, alert))
+        if instance.is_terminal:
+            terminal_instances[instance.run_id] = instance
 
+    for instance in terminal_instances.values():
+        _persist_sop_run(instance)
     return emitted
 
 
@@ -634,6 +712,10 @@ async def lifespan(app: FastAPI):
                 _broadcast("sop_event", effective_event.to_dict())
                 if alert:
                     _broadcast("alert", _alert_payload(alert))
+
+            instance = state_machine.get_instance(sop_id, camera_id=camera_id)
+            if instance is not None and instance.is_terminal:
+                _persist_sop_run(instance)
 
             restart_demo_sop_if_complete(
                 state_machine,

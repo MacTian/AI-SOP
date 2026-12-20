@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.models.database import get_db
 from backend.models.record import OperationRecord
+from backend.models.sop_run import SopRun
 from backend.api.auth import enforce_access
 
 router = APIRouter(prefix="/api/stats", tags=["Statistics"], dependencies=[Depends(enforce_access)])
@@ -89,7 +90,7 @@ async def sop_completion_stats(
         OperationRecord.sop_id == sop_id
     ).scalar() or 0
 
-    completed = db.query(func.count(OperationRecord.id)).filter(
+    step_completed = db.query(func.count(OperationRecord.id)).filter(
         OperationRecord.sop_id == sop_id,
         OperationRecord.status == "completed",
     ).scalar() or 0
@@ -110,14 +111,44 @@ async def sop_completion_stats(
         OperationRecord.status == "detected",
     ).scalar() or 0
 
+    terminal_runs = db.query(func.count(SopRun.id)).filter(
+        SopRun.sop_id == sop_id,
+        SopRun.outcome.in_(["completed", "failed"]),
+    ).scalar() or 0
+    completed_runs = db.query(func.count(SopRun.id)).filter(
+        SopRun.sop_id == sop_id,
+        SopRun.outcome == "completed",
+    ).scalar() or 0
+    failed_runs = db.query(func.count(SopRun.id)).filter(
+        SopRun.sop_id == sop_id,
+        SopRun.outcome == "failed",
+    ).scalar() or 0
+
     return {
         "sop_id": sop_id,
         "total_events": total,
-        "completed": completed,
+        # ``completed`` historically meant completed step records. Keep the
+        # ambiguity out of the success metric: completion_rate is now based
+        # on terminal SOP instances only.
+        "completed": completed_runs,
+        "step_completed": step_completed,
         "errors": errors,
         "timeouts": timeouts,
+        "step_timeouts": timeouts,
+        "terminal_runs": terminal_runs,
+        "completed_runs": completed_runs,
+        "failed_runs": failed_runs,
         "avg_confidence": round(float(avg_conf), 3),
-        "completion_rate": round(completed / total, 3) if total > 0 else 0,
+        "completion_rate": (
+            round(completed_runs / terminal_runs, 3)
+            if terminal_runs > 0
+            else 0
+        ),
+        "step_completion_rate": (
+            round(step_completed / total, 3)
+            if total > 0
+            else 0
+        ),
     }
 
 

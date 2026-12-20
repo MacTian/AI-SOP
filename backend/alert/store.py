@@ -8,7 +8,7 @@ from uuid import uuid4
 from sqlalchemy.orm import Session
 
 from backend.alert.manager import Alert, AlertRule
-from backend.models.alert import AlertRecord, AlertRuleRecord
+from backend.models.alert import AlertRecord, AlertRuleRecord, AlertState
 
 
 class AlertStore:
@@ -184,5 +184,37 @@ class AlertStore:
             )
             db.commit()
             return int(count or 0)
+        finally:
+            db.close()
+
+    def list_alert_states(self) -> dict[str, tuple[float, int]]:
+        db: Session = self.session_factory()
+        try:
+            rows = db.query(AlertState).all()
+            return {
+                row.state_key: (
+                    float(row.last_alert_time_epoch or 0.0),
+                    int(row.repeat_count or 0),
+                )
+                for row in rows
+            }
+        finally:
+            db.close()
+
+    def save_alert_state(
+        self,
+        state_key: str,
+        last_alert_time_epoch: float,
+        repeat_count: int,
+    ) -> None:
+        db: Session = self.session_factory()
+        try:
+            row = db.get(AlertState, state_key)
+            if row is None:
+                row = AlertState(state_key=state_key)
+                db.add(row)
+            row.last_alert_time_epoch = float(last_alert_time_epoch)
+            row.repeat_count = int(repeat_count)
+            db.commit()
         finally:
             db.close()

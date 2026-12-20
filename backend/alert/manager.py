@@ -62,6 +62,11 @@ class AlertManager:
                 f"{rule.sop_id}:{rule.step_id}": rule
                 for rule in self._store.list_rules()
             }
+            for state_key, (last_time, repeat_count) in (
+                self._store.list_alert_states().items()
+            ):
+                self._last_alert_time[state_key] = last_time
+                self._repeat_counts[state_key] = repeat_count
     @property
     def persistence_failures(self) -> int:
         return self._persistence_failures
@@ -134,7 +139,9 @@ class AlertManager:
             if self._repeat_counts[key] >= esc_count:
                 level = self._escalate_level(level)
                 self._repeat_counts[key] = 0
+                self._persist_alert_state(key)
             else:
+                self._persist_alert_state(key)
                 return None  # Still in cooldown, no alert yet
         else:
             self._repeat_counts[key] = 1
@@ -173,6 +180,7 @@ class AlertManager:
             if len(self._alerts) > 1000:
                 del self._alerts[:-1000]
         self._last_alert_time[key] = now
+        self._persist_alert_state(key)
         logger.warning(f"Alert [{level}]: {alert.message}")
 
         if self._on_alert_callback:
@@ -182,6 +190,21 @@ class AlertManager:
                 logger.error(f"Alert callback error: {e}")
 
         return alert
+
+    def _persist_alert_state(self, key: str) -> None:
+        """Best-effort cooldown/escalation state; never blocks main events."""
+        if self._store is None:
+            return
+        try:
+            self._store.save_alert_state(
+                key,
+                self._last_alert_time.get(key, 0),
+                self._repeat_counts.get(key, 0),
+            )
+        except Exception as exc:
+            self._persistence_failures += 1
+            self._last_persistence_error = str(exc)
+            logger.exception("Alert state persistence failed: %s", exc)
 
     def get_recent_alerts(self, limit: int = 50) -> list[dict]:
         """Return recent alerts as dicts."""
