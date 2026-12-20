@@ -22,6 +22,14 @@
       </div>
     </div>
 
+    <div
+      v-if="fetchError"
+      role="alert"
+      class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+    >
+      Could not load operation records: {{ fetchError }}
+    </div>
+
     <div class="bg-white rounded-lg shadow-sm border">
       <div class="p-4 border-b">
         <h3 class="font-medium">
@@ -67,7 +75,7 @@
                 <span v-else class="text-gray-300 text-xs">-</span>
               </td>
             </tr>
-            <tr v-if="records.length === 0">
+            <tr v-if="records.length === 0 && !fetchError">
               <td colspan="6" class="px-4 py-8 text-center text-gray-400">
                 No records yet.
               </td>
@@ -106,6 +114,7 @@ const records = ref([])
 const selectedSop = ref('')
 const autoRefresh = ref(true)
 const previewUrl = ref(null)
+const fetchError = ref('')
 let refreshTimer = null
 
 async function fetchRecords() {
@@ -114,8 +123,9 @@ async function fetchRecords() {
     if (selectedSop.value) params.sop_id = selectedSop.value
     const { data } = await http.get('/api/monitor/records', { params })
     records.value = data.records || []
-  } catch {
-    records.value = []
+    fetchError.value = ''
+  } catch (error) {
+    fetchError.value = error.response?.data?.detail || error.message
   }
 }
 
@@ -159,7 +169,7 @@ function closePreview() {
 async function previewScreenshot(path) {
   // path is absolute like /home/mac/sop-monitor/screenshots/xxx.jpg
   // Extract filename for the API endpoint (served by backend/api/video.py)
-  const filename = path.split('/').pop()
+  const filename = path.split(/[\\/]/).pop()
   try {
     const { data } = await http.get(`/screenshots/${encodeURIComponent(filename)}`, {
       responseType: 'blob',

@@ -46,6 +46,20 @@ def test_model_download_uses_authenticated_blob_request():
     assert "URL.revokeObjectURL(url)" in source
 
 
+def test_history_surfaces_load_errors_and_labeling_warns_before_unload():
+    history = _read("views/History.vue")
+    labeling = _read("views/Labeling.vue")
+
+    assert "fetchError" in history
+    assert 'role="alert"' in history
+    assert "records.value = []\n  }\n}" not in history
+    assert "path.split(/[\\\\/]/)" in history
+    assert "handleBeforeUnload" in labeling
+    assert "addEventListener('beforeunload',handleBeforeUnload)" in labeling
+    assert "removeEventListener('beforeunload',handleBeforeUnload)" in labeling
+    assert "addEventListener('resize',handleResize)" in labeling
+
+
 def test_training_views_restore_state_and_clear_timers():
     training = _read("views/Training.vue")
     model_training = _read("views/ModelTraining.vue")

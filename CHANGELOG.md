@@ -15,6 +15,9 @@
   configurable via `VITE_API_PROXY_TARGET`, support Bridge MQTT/Modbus/OPC UA
   environment overrides, and mount the read-only example Bridge config in
   Compose so `bridge/config.yaml` no longer has to be pre-created.
+- Surface operation-history load failures instead of showing an empty table,
+  parse Windows screenshot paths, keep the labeling resize listener symmetric,
+  and warn before unloading a page with unsaved in-memory annotations.
 - Make integration ACKs unique per `(event_id, sink)`, queryable by sink, and
   enforce forward-only pending → timeout/failed → acked transitions with
   conflict rejection after acked. Rebuild legacy SQLite ACK tables.

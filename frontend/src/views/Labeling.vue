@@ -615,6 +615,18 @@ function exportCOCO(){
 
 function clearAll(){if(!confirm('Clear all images and labels?'))return;images.value=[];currentIndex.value=-1;loadedImages.clear();undoStack.value=[];renderCanvas()}
 
-onMounted(()=>{window.addEventListener('resize',()=>renderCanvas())})
-onUnmounted(()=>{window.removeEventListener('resize',()=>renderCanvas())})
+function handleResize(){renderCanvas()}
+function handleBeforeUnload(event){
+  if(images.value.length===0)return
+  event.preventDefault()
+  event.returnValue=''
+}
+onMounted(()=>{
+  window.addEventListener('resize',handleResize)
+  window.addEventListener('beforeunload',handleBeforeUnload)
+})
+onUnmounted(()=>{
+  window.removeEventListener('resize',handleResize)
+  window.removeEventListener('beforeunload',handleBeforeUnload)
+})
 </script>
