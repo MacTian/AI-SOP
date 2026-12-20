@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from pathlib import Path
+from sqlalchemy import func
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -42,6 +43,9 @@ from backend.inference.health import build_inference_health
 from backend.models.database import init_db, SessionLocal
 from backend.models.record import OperationRecord
 from backend.models.sop_run import SopRun
+from backend.models.bridge_consumer import BridgeConsumer
+from backend.models.integration_ack import IntegrationAck
+from backend.integrations.health import build_integration_health
 from backend.observability.metrics import metrics
 from backend.integrations.events import EventDispatcher, build_event_dispatcher
 from backend.integrations.outbox import (
@@ -937,6 +941,33 @@ async def health():
         camera_enabled=settings.camera_enabled,
         inference_running=inference_running,
     )
+    dispatcher_status = event_dispatcher.status()
+    outbox_status = outbox_worker.status() if outbox_worker else {}
+    mqtt_required = "mqtt" in (dispatcher_status.get("sink_names") or [])
+    db = SessionLocal()
+    try:
+        bridge_last_seen = db.query(
+            func.max(BridgeConsumer.last_seen_epoch)
+        ).scalar()
+        ack_counts = {
+            status: count
+            for status, count in (
+                db.query(IntegrationAck.status, func.count(IntegrationAck.id))
+                .group_by(IntegrationAck.status)
+                .all()
+            )
+        }
+    finally:
+        db.close()
+    integration_health = build_integration_health(
+        dispatcher_status,
+        outbox_status,
+        bridge_required=mqtt_required,
+        bridge_last_seen_epoch=bridge_last_seen,
+        now=time.time(),
+        heartbeat_timeout=30.0,
+        ack_counts=ack_counts,
+    )
     return {
         "version": __version__,
         "status": inference_health["status"],
@@ -946,8 +977,8 @@ async def health():
         "inference_health": inference_health,
         "inference_fps": round(inference_count / uptime, 3),
         "metrics": snapshot,
-        "integrations": event_dispatcher.status(),
-        "outbox": outbox_worker.status() if outbox_worker else {},
+        "integrations": integration_health,
+        "outbox": outbox_status,
         "dead_letters": (
             dead_letter_store.stats()
             if dead_letter_store is not None

@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- Track authenticated Bridge heartbeats in `bridge_consumers` (Alembic 0011)
+  and split integration health into sink configuration, Bridge liveness,
+  degradation reasons, and per-status PLC ACK counts. MQTT sinks without a
+  live Bridge are reported `degraded`; publish success is not PLC acceptance.
+- Add Windows backend tests and Compose config validation (default plus
+  Bridge profile) to CI.
 - Own one authenticated WebSocket in the Vue app shell instead of disconnecting
   outside Dashboard; drive live alert toasts from a dedicated incoming-alert
   signal so REST history snapshots cannot replay old alerts, and unlock/resume

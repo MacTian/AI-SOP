@@ -737,6 +737,11 @@ ACKs are a passive per-`(event_id, sink)` ledger with forward-only transitions
 (pending → timeout/failed → acked). Outbox `delivered` means the sink call
 succeeded (MQTT QoS 1 waits for publish acknowledgement); it is not proof that
 the PLC executed the action.
+Bridge sends an authenticated heartbeat to `/api/integrations/bridge/heartbeat`
+every 10 seconds. `/health.integrations` reports `sink_configured`,
+`bridge_required`, `bridge_consumer_alive`, `degraded_reasons`, and
+`plc_ack_counts` separately. An MQTT sink with no live Bridge is `degraded`;
+no sinks is `unconfigured`.
 
 The bridge persists pending writes and completed event IDs in
 `BRIDGE_STATE_PATH` (default `bridge/bridge-state.db`). Keep this file on

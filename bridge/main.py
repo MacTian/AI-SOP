@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+import urllib.request
 
 from bridge.clients import ModbusTagClient, OpcUaTagClient
 from bridge.config import load_config
@@ -77,6 +78,28 @@ def create_mqtt_client(config):
     )
 
 
+def send_bridge_heartbeat(config, opener=None):
+    """Best-effort liveness callback to the monitor's integration API."""
+    opener = opener or urllib.request.urlopen
+    body = json.dumps({
+        "consumer_id": config.mqtt_client_id,
+        "role": "sop_event",
+        "mqtt_topic": config.mqtt_topic,
+        "mappings": len(config.rules),
+    }).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if config.ack_token:
+        headers["X-AI-SOP-Ack-Token"] = config.ack_token
+    request = urllib.request.Request(
+        f"{config.backend_url.rstrip('/')}/api/integrations/bridge/heartbeat",
+        data=body,
+        headers=headers,
+        method="POST",
+    )
+    with opener(request, timeout=3) as response:
+        return 200 <= int(getattr(response, "status", 0)) < 300
+
+
 def main() -> int:
     logging.basicConfig(
         level=logging.INFO,
@@ -115,8 +138,16 @@ def main() -> int:
         f"Bridge listening on {config.mqtt_host}:{config.mqtt_port} "
         f"topic={config.mqtt_topic}"
     )
+    last_heartbeat = 0.0
     try:
         while True:
+            now = time.monotonic()
+            if now - last_heartbeat >= 10.0:
+                try:
+                    send_bridge_heartbeat(config)
+                    last_heartbeat = now
+                except Exception as exc:
+                    logger.warning("Bridge heartbeat failed: %s", exc)
             processor.tick()
             time.sleep(1.0)
     except KeyboardInterrupt:

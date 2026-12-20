@@ -703,6 +703,9 @@ Compose 通过 `env_file: .env` 把未被 `environment` 固定默认值的运行
 在 mapping 上设置 `ack_mode: edge`，bridge 会在写入下一状态前先复位它。
 ACK 是按 `(event_id, sink)` 独立记录、只允许正向推进（pending→timeout/failed→acked）的被动确认台账；
 Outbox 的 `delivered` 表示已成功调用该 sink（MQTT QoS 1 会等待发布确认），不等同于 PLC 已执行。
+Bridge 每 10 秒向 `/api/integrations/bridge/heartbeat` 发送带 token 的心跳；`/health.integrations`
+分层显示 `sink_configured`、`bridge_required`、`bridge_consumer_alive`、`degraded_reasons` 与
+`plc_ack_counts`。配置 MQTT sink 但没有存活 Bridge 时状态为 `degraded`；无 sink 时为 `unconfigured`。
 
 Bridge 将 pending 和已完成 `event_id` 持久化到 `BRIDGE_STATE_PATH`
 （默认 `bridge/bridge-state.db`）。该文件必须放在可靠磁盘上；MQTT 使用

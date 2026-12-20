@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from typing import Literal
 import hmac
+import time
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -18,6 +19,7 @@ from backend.audit import record_audit
 from backend.config import settings
 from backend.models.database import get_db
 from backend.models.integration_ack import IntegrationAck
+from backend.models.bridge_consumer import BridgeConsumer
 from backend.models.user import User
 
 router = APIRouter(prefix="/api/integrations", tags=["Integrations"])
@@ -64,6 +66,41 @@ class AckRequest(BaseModel):
     sink: str = Field(min_length=1)
     status: Literal["pending", "acked", "timeout", "failed"] = "acked"
     detail: dict = Field(default_factory=dict)
+
+
+class BridgeHeartbeatRequest(BaseModel):
+    consumer_id: str = Field(default="ai-sop-bridge", min_length=1, max_length=128)
+    role: Literal["sop_event"] = "sop_event"
+    mqtt_topic: str = ""
+    mappings: int = Field(default=0, ge=0)
+    detail: dict = Field(default_factory=dict)
+
+
+@router.post("/bridge/heartbeat")
+def bridge_heartbeat(
+    request: BridgeHeartbeatRequest,
+    db: Session = Depends(get_db),
+    _auth=Depends(require_ack_auth),
+):
+    now = time.time()
+    row = db.get(BridgeConsumer, request.consumer_id)
+    if row is None:
+        row = BridgeConsumer(consumer_id=request.consumer_id)
+        db.add(row)
+    row.last_seen_epoch = now
+    row.info = {
+        "role": request.role,
+        "mqtt_topic": request.mqtt_topic,
+        "mappings": request.mappings,
+        "detail": request.detail,
+    }
+    db.commit()
+    return {
+        "status": "ok",
+        "consumer_id": request.consumer_id,
+        "heartbeat_interval_seconds": 10,
+        "stale_after_seconds": 30,
+    }
 
 
 def _ack_dict(ack: IntegrationAck) -> dict:

@@ -72,6 +72,7 @@ def init_db():
     from backend.models import (  # noqa: F401
         alert,
         audit,
+        bridge_consumer,
         integration_ack,
         media_ticket,
         outbox,
