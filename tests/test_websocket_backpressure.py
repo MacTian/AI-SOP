@@ -47,7 +47,9 @@ def test_slow_client_does_not_block_fast_client():
             timeout=0.2,
         )
         elapsed = time.monotonic() - started
-        await asyncio.sleep(0.08)
+        deadline = time.monotonic() + 1.0
+        while slow.closed is None and time.monotonic() < deadline:
+            await asyncio.sleep(0.01)
 
         assert elapsed < 0.2
         assert len(fast.sent) == 2
