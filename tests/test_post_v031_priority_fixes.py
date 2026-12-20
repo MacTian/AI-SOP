@@ -200,4 +200,9 @@ def test_alert_store_failure_does_not_drop_main_terminal_record(
         assert records[0]["status"] == "timeout"
     finally:
         client.post(f"/api/monitor/stop/{sop_id}", headers=auth_headers)
-        client.delete(f"/api/sop/{sop_id}", headers=auth_headers)
+        for _attempt in range(5):
+            try:
+                client.delete(f"/api/sop/{sop_id}", headers=auth_headers)
+                break
+            except Exception:
+                time.sleep(0.2)
