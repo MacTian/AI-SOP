@@ -1,6 +1,13 @@
 <template>
   <div class="space-y-6">
     <h2 class="text-xl font-semibold">SOP Training</h2>
+    <div
+      v-if="trainingError"
+      role="alert"
+      class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+    >
+      {{ trainingError }}
+    </div>
 
     <!-- Training Controls -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -252,32 +259,36 @@ const lstmStatus = ref({ is_training: false, history: [] })
 const lstmResult = ref(null)
 
 const timer = ref(0)
+const trainingError = ref('')
 let timerInterval = null
 let statusInterval = null
 
 async function startTraining() {
   if (!sopName.value.trim()) return
+  trainingError.value = ''
   try {
     await http.post('/api/training/start', { sop_name: sopName.value })
     trainingStatus.value = { status: 'recording', frame_count: 0, duration: 0 }
+    clearTrainingTimers()
     timer.value = 0
     timerInterval = setInterval(() => { timer.value++ }, 1000)
     startStatusPolling()
   } catch (e) {
-    console.error('Start training failed:', e)
+    trainingError.value = e.response?.data?.detail || e.message
   }
 }
 
 async function stopTraining() {
   try {
     const { data } = await http.post('/api/training/stop')
-    if (timerInterval) clearInterval(timerInterval)
+    trainingError.value = ''
+    clearTrainingTimers()
     analysisResult.value = data
     trainingStatus.value = { ...trainingStatus.value, status: 'ready' }
     await fetchResult()
     await fetchStatus()
   } catch (e) {
-    console.error('Stop training failed:', e)
+    trainingError.value = e.response?.data?.detail || e.message
   }
 }
 
@@ -350,7 +361,15 @@ async function saveSop() {
 }
 
 function startStatusPolling() {
+  if (statusInterval) clearInterval(statusInterval)
   statusInterval = setInterval(fetchStatus, 2000)
+}
+
+function clearTrainingTimers() {
+  if (timerInterval) clearInterval(timerInterval)
+  if (statusInterval) clearInterval(statusInterval)
+  timerInterval = null
+  statusInterval = null
 }
 
 async function trainLstm() {
@@ -375,6 +394,13 @@ function formatDuration(seconds) {
 
 onMounted(async () => {
   await fetchStatus()
+  if (trainingStatus.value.status === 'recording') {
+    timer.value = Number(trainingStatus.value.duration || 0)
+    timerInterval = setInterval(() => { timer.value++ }, 1000)
+    startStatusPolling()
+  } else if (trainingStatus.value.status === 'ready') {
+    await fetchResult()
+  }
   try {
     const ticket = await issueMediaTicket('video_stream', 'default')
     streamUrl.value = `/video/stream?ticket=${encodeURIComponent(ticket)}`
@@ -383,7 +409,6 @@ onMounted(async () => {
   }
 })
 onUnmounted(() => {
-  if (timerInterval) clearInterval(timerInterval)
-  if (statusInterval) clearInterval(statusInterval)
+  clearTrainingTimers()
 })
 </script>

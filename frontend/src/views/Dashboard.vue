@@ -86,11 +86,9 @@ import VideoStream from '../components/VideoStream.vue'
 import SopProgress from '../components/SopProgress.vue'
 import AlertPanel from '../components/AlertPanel.vue'
 import StatsChart from '../components/StatsChart.vue'
-import { useWebSocket } from '../composables/useWebSocket'
 import { useMonitorStore } from '../stores/monitor'
 
 const store = useMonitorStore()
-const { data, connected } = useWebSocket()
 const statsRefreshKey = ref(0)
 const candidates = ref([])
 const videoAnalyzing = ref(false)
@@ -99,10 +97,8 @@ const fileInput = ref(null)
 let candidatesTimer = null
 
 // Sync WebSocket state to store
-watch(connected, (val) => store.setWsConnected(val))
-watch(data, (msg) => {
+watch(() => store.wsData, (msg) => {
   if (msg) {
-    store.handleWsMessage(msg)
     // Trigger stats refresh on sop_event or alert
     if (msg.type === 'sop_event' || msg.type === 'alert') {
       statsRefreshKey.value++
@@ -136,7 +132,9 @@ async function handleVideoUpload(event) {
     })
     videoResult.value = data
   } catch (e) {
-    videoResult.value = { error: e.response?.data?.error || e.message }
+    videoResult.value = {
+      error: e.response?.data?.detail || e.response?.data?.error || e.message,
+    }
   } finally {
     videoAnalyzing.value = false
     if (fileInput.value) fileInput.value.value = ''

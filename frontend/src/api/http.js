@@ -19,6 +19,7 @@ http.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem('token')
       localStorage.removeItem('password_change_required')
+      window.dispatchEvent(new CustomEvent('auth-expired'))
       router.push('/login')
     }
     if (
@@ -26,6 +27,7 @@ http.interceptors.response.use(
       && error.response?.data?.detail === 'Password change required'
     ) {
       localStorage.setItem('password_change_required', 'true')
+      window.dispatchEvent(new CustomEvent('password-change-required'))
       router.push('/change-password')
     }
     return Promise.reject(error)

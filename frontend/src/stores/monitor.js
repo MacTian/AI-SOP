@@ -8,6 +8,7 @@ export const useMonitorStore = defineStore('monitor', () => {
   const wsData = ref(null)
   const activeSops = ref([])
   const alerts = ref([])
+  const lastIncomingAlert = ref(null)
   const sopList = ref([])
 
   // Detection stats for charts (last N events)
@@ -41,8 +42,8 @@ export const useMonitorStore = defineStore('monitor', () => {
       // Prepend new alert, avoid duplicates
       const exists = alerts.value.some(a => a.alert_id === msg.payload.alert_id)
       if (!exists) {
-        alerts.value.unshift(msg.payload)
-        if (alerts.value.length > 100) alerts.value.pop()
+        alerts.value = [msg.payload, ...alerts.value].slice(0, 100)
+        lastIncomingAlert.value = msg.payload
       }
     }
   }
@@ -108,6 +109,7 @@ export const useMonitorStore = defineStore('monitor', () => {
     wsData,
     activeSops,
     alerts,
+    lastIncomingAlert,
     sopList,
     detectionHistory,
     handleWsMessage,

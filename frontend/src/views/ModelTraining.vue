@@ -356,11 +356,11 @@ async function stopTraining() {
   try {
     await http.post('/api/training/yolo/stop')
     logs.value.push('[INFO] Training stopped by user')
+    isTraining.value = false
+    stopPolling()
   } catch (err) {
-    console.error('Stop failed:', err)
+    logs.value.push('[ERROR] Stop failed: ' + (err.response?.data?.detail || err.message))
   }
-  isTraining.value = false
-  stopPolling()
 }
 
 function startPolling() {
@@ -382,6 +382,10 @@ async function pollStatus() {
     })
     currentEpoch.value = data.current_epoch || 0
     elapsedTime.value = data.elapsed
+    if (data.status === 'training' || data.status === 'downloading') {
+      isTraining.value = true
+      if (!pollInterval) startPolling()
+    }
 
     if (data.latest_metrics) {
       metrics.value = { ...metrics.value, ...data.latest_metrics }
@@ -410,6 +414,9 @@ async function pollStatus() {
       stopPolling()
       if (data.result) {
         trainingResult.value = data.result
+      }
+      if (data.status === 'error') {
+        logs.value.push('[ERROR] Training failed')
       }
     }
   } catch (err) {
@@ -485,8 +492,25 @@ function updateChart() {
   ctx.stroke()
 }
 
-function downloadModel() {
-  window.open('/api/training/yolo/download', '_blank')
+async function downloadModel() {
+  try {
+    const response = await http.get('/api/training/yolo/download', {
+      responseType: 'blob',
+    })
+    const disposition = response.headers?.['content-disposition'] || ''
+    const match = disposition.match(/filename="?([^";]+)"?/i)
+    const filename = match ? match[1] : 'trained_model.pt'
+    const url = URL.createObjectURL(response.data)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  } catch (err) {
+    logs.value.push('[ERROR] Download failed: ' + (err.response?.data?.detail || err.message))
+  }
 }
 
 async function useModel() {
@@ -501,7 +525,7 @@ async function useModel() {
 onMounted(async () => {
   window.addEventListener('resize', updateChart)
   // Check status in case training is already running
-  pollStatus()
+  await pollStatus()
   // Fetch GPU info
   try {
     const { data } = await http.get('/api/training/yolo/gpu-info')

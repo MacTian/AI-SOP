@@ -4,6 +4,17 @@
 
 ### Fixed
 
+- Own one authenticated WebSocket in the Vue app shell instead of disconnecting
+  outside Dashboard; drive live alert toasts from a dedicated incoming-alert
+  signal so REST history snapshots cannot replay old alerts, and unlock/resume
+  audio on user interaction with timer/listener cleanup.
+- Download trained models through the authenticated Axios client as a blob,
+  restore active training polling/results after page refresh, clear every
+  recording timer, and stop the YOLO UI only after a successful stop request.
+- Resolve dev script repository roots correctly, make Vite proxy targets
+  configurable via `VITE_API_PROXY_TARGET`, support Bridge MQTT/Modbus/OPC UA
+  environment overrides, and mount the read-only example Bridge config in
+  Compose so `bridge/config.yaml` no longer has to be pre-created.
 - Make integration ACKs unique per `(event_id, sink)`, queryable by sink, and
   enforce forward-only pending → timeout/failed → acked transitions with
   conflict rejection after acked. Rebuild legacy SQLite ACK tables.

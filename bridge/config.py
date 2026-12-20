@@ -36,6 +36,11 @@ class BridgeConfig:
     rules: list[MappingRule] = field(default_factory=list)
 
 
+def _env_or(name: str, fallback):
+    value = os.environ.get(name)
+    return fallback if value in (None, "") else value
+
+
 def load_config(path: str | Path | None = None) -> BridgeConfig:
     """Load bridge YAML; ``BRIDGE_CONFIG`` and token env vars override."""
     config_path = Path(
@@ -63,8 +68,14 @@ def load_config(path: str | Path | None = None) -> BridgeConfig:
         ),
         mqtt_client_id=mqtt.get("client_id", "ai-sop-bridge"),
         mqtt_clean_session=bool(mqtt.get("clean_session", False)),
-        mqtt_username=mqtt.get("username", ""),
-        mqtt_password=mqtt.get("password", ""),
+        mqtt_username=_env_or(
+            "BRIDGE_MQTT_USERNAME",
+            mqtt.get("username", ""),
+        ),
+        mqtt_password=_env_or(
+            "BRIDGE_MQTT_PASSWORD",
+            mqtt.get("password", ""),
+        ),
         backend_url=os.environ.get(
             "BRIDGE_BACKEND_URL",
             backend.get("url", "http://localhost:8000"),
@@ -76,14 +87,35 @@ def load_config(path: str | Path | None = None) -> BridgeConfig:
             data.get("ack_timeout_seconds", 5.0)
         ),
         max_write_attempts=int(data.get("max_write_attempts", 3)),
-        opcua_endpoint=opcua.get("endpoint", ""),
-        opcua_write_node=opcua.get("write_node", ""),
-        opcua_ack_node=opcua.get("ack_node", ""),
-        modbus_host=modbus.get("host", ""),
-        modbus_port=int(modbus.get("port", 502)),
-        modbus_unit=int(modbus.get("unit", 1)),
-        modbus_write_register=modbus.get("write_register"),
-        modbus_ack_register=modbus.get("ack_register"),
+        opcua_endpoint=_env_or(
+            "BRIDGE_OPCUA_ENDPOINT",
+            opcua.get("endpoint", ""),
+        ),
+        opcua_write_node=_env_or(
+            "BRIDGE_OPCUA_WRITE_NODE",
+            opcua.get("write_node", ""),
+        ),
+        opcua_ack_node=_env_or(
+            "BRIDGE_OPCUA_ACK_NODE",
+            opcua.get("ack_node", ""),
+        ),
+        modbus_host=_env_or("BRIDGE_MODBUS_HOST", modbus.get("host", "")),
+        modbus_port=int(_env_or(
+            "BRIDGE_MODBUS_PORT",
+            modbus.get("port", 502),
+        )),
+        modbus_unit=int(_env_or(
+            "BRIDGE_MODBUS_UNIT",
+            modbus.get("unit", 1),
+        )),
+        modbus_write_register=_env_or(
+            "BRIDGE_MODBUS_WRITE_REGISTER",
+            modbus.get("write_register"),
+        ),
+        modbus_ack_register=_env_or(
+            "BRIDGE_MODBUS_ACK_REGISTER",
+            modbus.get("ack_register"),
+        ),
         state_path=os.environ.get(
             "BRIDGE_STATE_PATH",
             data.get("state_path", "bridge/bridge-state.db"),

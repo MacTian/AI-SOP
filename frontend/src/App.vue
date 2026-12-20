@@ -96,11 +96,12 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMonitorStore } from './stores/monitor'
 import { useAuthStore } from './stores/auth'
 import AlertToast from './components/AlertToast.vue'
+import { useWebSocket } from './composables/useWebSocket'
 
 const router = useRouter()
 const route = useRoute()
@@ -108,6 +109,7 @@ const store = useMonitorStore()
 const auth = useAuthStore()
 const wsConnected = computed(() => store.wsConnected)
 const mobileMenuOpen = ref(false)
+const { data: wsMessage, connected, reconnect, disconnect } = useWebSocket()
 
 const navLinks = [
   { path: '/', label: 'Dashboard' },
@@ -119,8 +121,30 @@ const navLinks = [
 ]
 
 onMounted(() => {
+  window.addEventListener('auth-expired', handleAuthExpired)
+  window.addEventListener('password-change-required', handlePasswordRequired)
   if (auth.isLoggedIn) {
     auth.fetchUser()
+    reconnect()
+  }
+})
+
+onUnmounted(() => {
+  window.removeEventListener('auth-expired', handleAuthExpired)
+  window.removeEventListener('password-change-required', handlePasswordRequired)
+  disconnect()
+})
+
+watch(connected, (value) => store.setWsConnected(value), { immediate: true })
+watch(wsMessage, (msg) => {
+  if (msg) store.handleWsMessage(msg)
+})
+watch(() => auth.isLoggedIn, (loggedIn) => {
+  if (loggedIn) {
+    reconnect()
+  } else {
+    disconnect()
+    store.setWsConnected(false)
   }
 })
 
@@ -129,7 +153,16 @@ watch(() => route.fullPath, () => {
 })
 
 function handleLogout() {
+  disconnect()
   auth.logout()
   router.push('/login')
+}
+
+function handleAuthExpired() {
+  auth.logout()
+}
+
+function handlePasswordRequired() {
+  auth.mustChangePassword = true
 }
 </script>

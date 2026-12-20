@@ -1,6 +1,7 @@
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onUnmounted } from 'vue'
 import { issueMediaTicket } from '../api/media'
 
+// One authenticated WebSocket owned by the app shell (not an individual view).
 export function useWebSocket(url) {
   const data = ref(null)
   const connected = ref(false)
@@ -9,17 +10,34 @@ export function useWebSocket(url) {
   let retryDelay = 1000
   let retryCount = 0
   const MAX_RETRIES = 10
-  let stopped = false
+  let stopped = true
+
+  function clearReconnect() {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer)
+      reconnectTimer = null
+    }
+  }
+
+  function closeSocket() {
+    if (ws) {
+      ws.onopen = null
+      ws.onmessage = null
+      ws.onclose = null
+      ws.onerror = null
+      try { ws.close() } catch { /* already closed */ }
+      ws = null
+    }
+    connected.value = false
+  }
 
   async function connect() {
     if (stopped) return
 
     const token = localStorage.getItem('token')
-    if (!token) {
-      console.warn('WebSocket: no auth token, skipping connect')
-      return
-    }
+    if (!token) return
 
+    clearReconnect()
     let ticket
     try {
       ticket = await issueMediaTicket('websocket', 'ws')
@@ -44,7 +62,6 @@ export function useWebSocket(url) {
       connected.value = true
       retryDelay = 1000
       retryCount = 0
-      console.log('WebSocket connected')
     }
 
     ws.onmessage = (event) => {
@@ -57,25 +74,32 @@ export function useWebSocket(url) {
 
     ws.onclose = (event) => {
       connected.value = false
-
-      // Auth failure — don't retry
-      if (event.code === 4001) {
-        console.warn('WebSocket auth failed, not retrying')
-        return
-      }
-
-      if (!stopped && retryCount < MAX_RETRIES) {
+      ws = null
+      if (stopped || event.code === 4001) return
+      if (retryCount < MAX_RETRIES) {
         retryCount++
-        console.log(`WebSocket disconnected, reconnecting in ${retryDelay}ms... (attempt ${retryCount}/${MAX_RETRIES})`)
         reconnectTimer = setTimeout(connect, retryDelay)
         retryDelay = Math.min(retryDelay * 2, 30000)
       }
     }
 
-    ws.onerror = (err) => {
-      console.error('WebSocket error:', err)
-      ws.close()
+    ws.onerror = () => {
+      if (ws) ws.close()
     }
+  }
+
+  function disconnect() {
+    stopped = true
+    clearReconnect()
+    closeSocket()
+    retryCount = 0
+    retryDelay = 1000
+  }
+
+  function reconnect() {
+    disconnect()
+    stopped = false
+    connect()
   }
 
   function send(message) {
@@ -84,14 +108,7 @@ export function useWebSocket(url) {
     }
   }
 
-  function disconnect() {
-    stopped = true
-    if (reconnectTimer) clearTimeout(reconnectTimer)
-    if (ws) ws.close()
-  }
-
-  onMounted(connect)
   onUnmounted(disconnect)
 
-  return { data, connected, send, disconnect }
+  return { data, connected, connect, reconnect, disconnect, send }
 }

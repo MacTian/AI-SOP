@@ -717,7 +717,10 @@ python -m bridge.main
 ```
 
 With Docker: enable `SOP_MQTT_BROKER=sop-broker` (or an external broker address)
-in `.env`, then run `docker compose --profile bridge up`. Only this profile
+in `.env`, then run `docker compose --profile bridge up`. The Bridge mounts
+`bridge/config.example.yaml` read-only by default; override its MQTT
+credentials, OPC UA endpoint/nodes, or Modbus host/registers with the
+`BRIDGE_*` environment variables listed in `.env.example`. Only this profile
 starts the bundled `sop-broker`; the default stack creates no implicit MQTT
 sink and reports `unconfigured` when no sink is configured. Production
 Compose passes documented runtime variables that are not pinned by

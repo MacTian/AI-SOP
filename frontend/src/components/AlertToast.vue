@@ -1,5 +1,9 @@
 <template>
-  <div class="fixed top-4 right-4 z-50 space-y-2 pointer-events-none">
+  <div
+    class="fixed top-4 right-4 z-50 space-y-2 pointer-events-none"
+    role="status"
+    aria-live="polite"
+  >
     <transition-group name="toast">
       <div
         v-for="toast in toasts"
@@ -18,6 +22,7 @@
         <button
           @click="dismiss(toast.id)"
           class="text-gray-400 hover:text-gray-600 flex-shrink-0"
+          :aria-label="`Dismiss ${toast.level} alert`"
         >
           &times;
         </button>
@@ -27,7 +32,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useMonitorStore } from '../stores/monitor'
 
 const store = useMonitorStore()
@@ -36,10 +41,19 @@ let toastId = 0
 
 // Audio context for alert sounds
 let audioCtx = null
+const dismissTimers = new Set()
+
+function unlockAudio() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)()
+    if (audioCtx.state === 'suspended') audioCtx.resume()
+  } catch { /* audio unavailable */ }
+}
 
 function playSound(level) {
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)()
+    if (audioCtx.state === 'suspended') audioCtx.resume()
     const osc = audioCtx.createOscillator()
     const gain = audioCtx.createGain()
     osc.connect(gain)
@@ -81,26 +95,36 @@ function dismiss(id) {
   toasts.value = toasts.value.filter(t => t.id !== id)
 }
 
-// Watch for new alerts from the store
+// Only live WebSocket alerts reach lastIncomingAlert; REST snapshots do not
+// replay old unacknowledged alerts as new toasts.
 watch(
-  () => store.alerts,
-  (newAlerts, oldAlerts) => {
-    if (!newAlerts.length) return
-    const latest = newAlerts[0]
-    if (latest && !latest.acknowledged) {
-      // Check if this is a new alert (not in old list)
-      const isNew = !oldAlerts?.some(a => a.alert_id === latest.alert_id)
-      if (isNew) {
-        const id = ++toastId
-        toasts.value.push({ id, ...latest })
-        playSound(latest.level)
-        // Auto dismiss after 6 seconds
-        setTimeout(() => dismiss(id), 6000)
-      }
-    }
-  },
-  { deep: true }
+  () => store.lastIncomingAlert,
+  (latest) => {
+    if (!latest || latest.acknowledged) return
+    const id = ++toastId
+    toasts.value.push({ id, ...latest })
+    playSound(latest.level)
+    const timer = setTimeout(() => {
+      dismissTimers.delete(timer)
+      dismiss(id)
+    }, 6000)
+    dismissTimers.add(timer)
+  }
 )
+
+onMounted(() => {
+  window.addEventListener('pointerdown', unlockAudio, { passive: true })
+})
+
+onUnmounted(() => {
+  window.removeEventListener('pointerdown', unlockAudio)
+  for (const timer of dismissTimers) clearTimeout(timer)
+  dismissTimers.clear()
+  if (audioCtx) {
+    try { audioCtx.close() } catch { /* already closed */ }
+    audioCtx = null
+  }
+})
 </script>
 
 <style scoped>

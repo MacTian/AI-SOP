@@ -689,7 +689,10 @@ python -m bridge.main
 ```
 
 Docker：先在 `.env` 启用 `SOP_MQTT_BROKER=sop-broker`（或填写外部 Broker 地址），再执行
-`docker compose --profile bridge up`。只有该 profile 才会启动内置 `sop-broker`；默认栈不会
+`docker compose --profile bridge up`。Bridge 默认以只读方式挂载
+`bridge/config.example.yaml`，可用 `BRIDGE_MQTT_USERNAME/PASSWORD`、
+`BRIDGE_OPCUA_ENDPOINT/WRITE_NODE/ACK_NODE`、`BRIDGE_MODBUS_*` 环境变量覆盖示例配置。
+只有该 profile 才会启动内置 `sop-broker`；默认栈不会
 隐式创建 MQTT sink，未配置任何 sink 时 Outbox/健康检查明确显示 `unconfigured`。生产
 Compose 通过 `env_file: .env` 把未被 `environment` 固定默认值的运行时变量传入容器，并用 `sop-runtime`、
 `sop-datasets`、`sop-trained-models` 卷持久化绑定、死信、数据集和训练模型（这三个路径由 Compose 固定，

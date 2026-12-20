@@ -44,7 +44,7 @@ services:
       dockerfile: bridge/Dockerfile
     profiles: ["bridge"]
     environment:
-      BRIDGE_CONFIG: /app/bridge/config.yaml
+      BRIDGE_CONFIG: /app/bridge/config.example.yaml
       BRIDGE_ACK_TOKEN: "${SOP_INTEGRATION_ACK_TOKEN:-}"
       BRIDGE_STATE_PATH: /app/bridge/state/bridge-state.db
       # Follow the monitor's broker choice so one SOP_MQTT_BROKER override
@@ -52,8 +52,18 @@ services:
       BRIDGE_MQTT_HOST: "${SOP_MQTT_BROKER:-sop-broker}"
       BRIDGE_MQTT_PORT: "${SOP_MQTT_PORT:-1883}"
       BRIDGE_BACKEND_URL: "${BRIDGE_BACKEND_URL:-http://sop-monitor:8000}"
+      BRIDGE_MQTT_USERNAME: "${BRIDGE_MQTT_USERNAME:-}"
+      BRIDGE_MQTT_PASSWORD: "${BRIDGE_MQTT_PASSWORD:-}"
+      BRIDGE_OPCUA_ENDPOINT: "${BRIDGE_OPCUA_ENDPOINT:-}"
+      BRIDGE_OPCUA_WRITE_NODE: "${BRIDGE_OPCUA_WRITE_NODE:-}"
+      BRIDGE_OPCUA_ACK_NODE: "${BRIDGE_OPCUA_ACK_NODE:-}"
+      BRIDGE_MODBUS_HOST: "${BRIDGE_MODBUS_HOST:-}"
+      BRIDGE_MODBUS_PORT: "${BRIDGE_MODBUS_PORT:-502}"
+      BRIDGE_MODBUS_UNIT: "${BRIDGE_MODBUS_UNIT:-1}"
+      BRIDGE_MODBUS_WRITE_REGISTER: "${BRIDGE_MODBUS_WRITE_REGISTER:-}"
+      BRIDGE_MODBUS_ACK_REGISTER: "${BRIDGE_MODBUS_ACK_REGISTER:-}"
     volumes:
-      - ./bridge/config.yaml:/app/bridge/config.yaml:ro
+      - ./bridge/config.example.yaml:/app/bridge/config.example.yaml:ro
       - ./bridge/state:/app/bridge/state
     depends_on:
       - sop-monitor

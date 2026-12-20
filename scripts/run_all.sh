@@ -7,7 +7,7 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PROJECT_DIR="$SCRIPT_DIR/..."
+PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 echo "==================================="
 echo "  AI SOP Monitor — SPA Mode"

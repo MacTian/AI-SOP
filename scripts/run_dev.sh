@@ -10,7 +10,7 @@ export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PROJECT_DIR="$SCRIPT_DIR/...."
+PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 echo "==================================="
 echo "  AI SOP Monitor — Dev Mode"
