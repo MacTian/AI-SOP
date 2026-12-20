@@ -725,9 +725,11 @@ starts the bundled `sop-broker`; the default stack creates no implicit MQTT
 sink and reports `unconfigured` when no sink is configured. Production
 Compose passes documented runtime variables that are not pinned by
 `environment` through `env_file: .env` and persists bindings, dead letters, datasets, and trained models in the
-`sop-runtime`, `sop-datasets`, and `sop-trained-models` volumes. Back up those
-volumes before recreating containers or upgrading images; those three paths are fixed by Compose
-(edit Compose or run the app directly to change them). Each event is written once:
+`sop-definitions`, `sop-screenshots`, `sop-runtime`, `sop-datasets`, and
+`sop-trained-models` named volumes (plus `bridge-state` for Bridge dedup state).
+The application and Bridge images run as non-root UID 10001. Back up those
+volumes before recreating containers or upgrading images; those paths are fixed by Compose
+(edit Compose or run the app directly to change them, and manage SOP files via the editor/API or `docker compose cp`). Each event is written once:
 the bridge deduplicates by `event_id`, tracks pending acks, and posts
 `acked` or `timeout` exactly once; write failures after retries are reported
 as `failed`. If the PLC keeps its ack tag at `1` until the next event, set

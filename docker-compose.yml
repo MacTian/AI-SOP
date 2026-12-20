@@ -6,8 +6,8 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./sop_definitions:/app/sop_definitions
-      - ./screenshots:/app/screenshots
+      - sop-definitions:/app/sop_definitions
+      - sop-screenshots:/app/screenshots
       - sop-db:/app/data
       - sop-runtime:/app/runtime
       - sop-datasets:/app/datasets
@@ -64,7 +64,7 @@ services:
       BRIDGE_MODBUS_ACK_REGISTER: "${BRIDGE_MODBUS_ACK_REGISTER:-}"
     volumes:
       - ./bridge/config.example.yaml:/app/bridge/config.example.yaml:ro
-      - ./bridge/state:/app/bridge/state
+      - bridge-state:/app/bridge/state
     depends_on:
       - sop-monitor
       - sop-broker
@@ -75,3 +75,6 @@ volumes:
   sop-runtime:
   sop-datasets:
   sop-trained-models:
+  sop-definitions:
+  sop-screenshots:
+  bridge-state:

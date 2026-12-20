@@ -30,25 +30,28 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_RETRIES=5 \
     PIP_TIMEOUT=60
 RUN pip install --index-url "$PIP_INDEX_URL" \
-    fastapi uvicorn[standard] opencv-python-headless numpy \
-    pydantic pydantic-settings aiofiles python-multipart \
-    pyyaml sqlalchemy alembic "psycopg[binary]" \
-    python-jose[cryptography] passlib[bcrypt] paho-mqtt
+    fastapi==0.168.3 "uvicorn[standard]==0.58.0" \
+    opencv-python-headless==5.1.0.95 numpy==2.4.6 \
+    pydantic==2.14.4 pydantic-settings==2.16.4 aiofiles==25.1.0 \
+    python-multipart==0.0.37 pyyaml==6.0.5 sqlalchemy==2.1.10 \
+    alembic==1.20.1 "psycopg[binary]==3.3.10" \
+    "python-jose[cryptography]==3.5.0" "passlib[bcrypt]==1.9.6" paho-mqtt==2.2.0
 RUN if [ "$INFERENCE_BACKEND" = "onnx" ]; then \
-        pip install --index-url "$PIP_INDEX_URL" onnxruntime; \
+        pip install --index-url "$PIP_INDEX_URL" onnxruntime==1.32.0; \
     fi
 RUN if [ "$INFERENCE_BACKEND" = "torch" ]; then \
         pip install --index-url "$PIP_INDEX_URL" \
-            filelock typing-extensions sympy networkx jinja2 fsspec \
-            pillow nvidia-ml-py \
+            filelock==4.7.0 typing-extensions==4.16.0 sympy==1.14.0 \
+            networkx==3.6.1 jinja2==3.1.6 fsspec==2026.9.0 \
+            pillow==13.0.0 nvidia-ml-py==13.620.70 \
         && pip install --index-url https://download.pytorch.org/whl/cpu \
-            torch torchvision; \
+            torch==2.16.0 torchvision==0.29.2; \
     fi
 RUN if [ "$INFERENCE_BACKEND" = "torch" ]; then \
-        pip install --index-url "$PIP_INDEX_URL" ultralytics; \
+        pip install --index-url "$PIP_INDEX_URL" ultralytics==8.4.249; \
     fi
 RUN if [ "$INFERENCE_BACKEND" = "torch" ]; then \
-        pip install --index-url "$PIP_INDEX_URL" mediapipe; \
+        pip install --index-url "$PIP_INDEX_URL" mediapipe==1.5.0; \
     fi
 
 # MediaPipe needs EGL/GLES runtime libraries even in headless containers.
@@ -74,7 +77,12 @@ COPY alembic/ alembic/
 COPY --from=frontend-build /app/static/ static/
 
 # Create directories
-RUN mkdir -p screenshots data
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid app --no-create-home \
+        --shell /usr/sbin/nologin app \
+    && mkdir -p screenshots data runtime datasets trained_models \
+    && chown -R app:app /app
+USER app
 
 # Environment
 ENV SOP_CAMERA_DEVICE=0

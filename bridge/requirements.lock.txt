@@ -1,0 +1,4 @@
+paho-mqtt==2.2.0
+PyYAML==6.0.5
+asyncua==2.0.1
+pymodbus==3.16.3

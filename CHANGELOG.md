@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- Pin direct Python runtime/Bridge dependencies to the verified versions,
+  record the complete Python environment in `requirements.lock.txt`, pin
+  Docker installs to the same versions, and run application/Bridge images as
+  non-root UID 10001. Move production SOP/screenshot/Bridge-state data to
+  named volumes writable by the runtime user; add a CI Docker demo build,
+  startup, health-check, and teardown smoke job.
 - Track authenticated Bridge heartbeats in `bridge_consumers` (Alembic 0011)
   and split integration health into sink configuration, Bridge liveness,
   degradation reasons, and per-status PLC ACK counts. MQTT sinks without a

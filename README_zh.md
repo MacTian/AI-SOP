@@ -694,9 +694,10 @@ Docker：先在 `.env` 启用 `SOP_MQTT_BROKER=sop-broker`（或填写外部 Bro
 `BRIDGE_OPCUA_ENDPOINT/WRITE_NODE/ACK_NODE`、`BRIDGE_MODBUS_*` 环境变量覆盖示例配置。
 只有该 profile 才会启动内置 `sop-broker`；默认栈不会
 隐式创建 MQTT sink，未配置任何 sink 时 Outbox/健康检查明确显示 `unconfigured`。生产
-Compose 通过 `env_file: .env` 把未被 `environment` 固定默认值的运行时变量传入容器，并用 `sop-runtime`、
-`sop-datasets`、`sop-trained-models` 卷持久化绑定、死信、数据集和训练模型（这三个路径由 Compose 固定，
-如需改路径请编辑 Compose 或直接运行应用）；重建容器或升级镜像前
+Compose 通过 `env_file: .env` 把未被 `environment` 固定默认值的运行时变量传入容器，并用 `sop-definitions`、
+`sop-screenshots`、`sop-runtime`、`sop-datasets`、`sop-trained-models`、`bridge-state` 命名卷持久化
+SOP 定义、截图、绑定、死信、数据集、训练模型与 Bridge 去重状态；应用与 Bridge 镜像以非 root UID 10001 运行（这些路径由 Compose 固定，
+如需改路径请编辑 Compose 或直接运行应用；SOP 文件通过编辑器/API 或 `docker compose cp` 修改）；重建容器或升级镜像前
 仍应按部署规范备份这些卷。每个事件只写一次：bridge 按
 `event_id` 去重、跟踪 pending ack，并只回写一次 `acked` 或 `timeout`；
 重试后仍写失败会上报 `failed`。若 PLC 的 ack tag 在确认后保持为 `1`，

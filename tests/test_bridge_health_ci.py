@@ -162,3 +162,70 @@ def test_ci_runs_windows_backend_and_compose_config_validation():
         "docker compose config" in str(step.get("run", ""))
         for step in jobs["compose"]["steps"]
     )
+
+
+def test_containers_run_non_root_and_expose_named_writable_volumes():
+    import yaml
+
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    bridge_dockerfile = (ROOT / "bridge" / "Dockerfile").read_text(encoding="utf-8")
+    compose = yaml.safe_load(
+        (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    )
+    service = compose["services"]["sop-monitor"]
+
+    assert "useradd --uid 10001" in dockerfile
+    assert "chown -R app:app /app" in dockerfile
+    assert "\nUSER app\n" in dockerfile
+    assert "USER app" in bridge_dockerfile
+    assert "sop-definitions:/app/sop_definitions" in service["volumes"]
+    assert "sop-screenshots:/app/screenshots" in service["volumes"]
+    assert "sop-runtime:/app/runtime" in service["volumes"]
+    assert "bridge-state:/app/bridge/state" in compose["services"]["sop-bridge"]["volumes"]
+    for volume in (
+        "sop-definitions",
+        "sop-screenshots",
+        "sop-runtime",
+        "sop-datasets",
+        "sop-trained-models",
+        "bridge-state",
+    ):
+        assert volume in compose["volumes"]
+
+
+def test_python_runtime_dependencies_are_pinned_and_lock_is_present():
+    import re
+
+    for relative in (
+        "requirements.txt",
+        "requirements-onnx.txt",
+        "bridge/requirements.txt",
+    ):
+        text = (ROOT / relative).read_text(encoding="utf-8")
+        for line in text.splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            assert "==" in line, (relative, line)
+            assert not re.search(r">=|<=|~=|!=", line), (relative, line)
+    lock = (ROOT / "requirements.lock.txt").read_text(encoding="utf-8")
+    assert len(lock.splitlines()) >= 50
+    assert "torch==2.16.0" in lock
+    assert "fastapi==0.168.3" in lock
+    assert (ROOT / "bridge" / "requirements.lock.txt").is_file()
+
+
+def test_ci_builds_and_starts_demo_container_with_healthcheck():
+    import yaml
+
+    workflow = yaml.safe_load(
+        (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    )
+    jobs = workflow["jobs"]
+    assert "docker-smoke" in jobs
+    run_script = "\n".join(
+        str(step.get("run", "")) for step in jobs["docker-smoke"]["steps"]
+    )
+    assert "docker compose -f docker-compose.demo.yml up -d --build" in run_script
+    assert "http://127.0.0.1:8000/health" in run_script
+    assert "docker compose -f docker-compose.demo.yml down -v" in run_script

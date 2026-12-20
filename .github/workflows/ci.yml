@@ -114,3 +114,23 @@ jobs:
           cp .env.example .env
           docker compose config --quiet
           docker compose --profile bridge config --quiet
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Build and start offline demo container
+        run: |
+          docker compose -f docker-compose.demo.yml up -d --build
+          for attempt in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:8000/health; then
+              docker compose -f docker-compose.demo.yml ps
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f docker-compose.demo.yml logs
+          exit 1
+      - name: Stop demo container
+        if: always()
+        run: docker compose -f docker-compose.demo.yml down -v
