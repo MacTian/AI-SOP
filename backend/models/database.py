@@ -24,12 +24,11 @@ def _create_engine():
         )
 
         @event.listens_for(sqlite_engine, "connect")
-        def _enable_sqlite_wal(dbapi_connection, _connection_record):
-            # WAL lets readers (status polling/API) continue while terminal
-            # records, alert state, and Outbox rows are committed by workers.
+        def _configure_sqlite_connection(dbapi_connection, _connection_record):
+            # Per-connection safety only. Switching journal mode takes a write
+            # lock, so WAL is enabled once in init_db before worker threads.
             cursor = dbapi_connection.cursor()
             try:
-                cursor.execute("PRAGMA journal_mode=WAL")
                 cursor.execute("PRAGMA busy_timeout=30000")
                 cursor.execute("PRAGMA synchronous=NORMAL")
             finally:
@@ -99,6 +98,11 @@ def init_db():
         _seed_admin()
         _ensure_active_admin()
         return
+    # WAL lets readers (status polling/API) continue while terminal records,
+    # alert state, and Outbox rows are committed by workers.
+    with engine.connect() as connection:
+        connection.exec_driver_sql("PRAGMA journal_mode=WAL")
+        connection.commit()
     Base.metadata.create_all(bind=engine)
     _run_migrations()
     _recover_legacy_admin()
