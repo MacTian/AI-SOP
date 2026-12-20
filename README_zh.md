@@ -8,7 +8,7 @@ YOLO26 · PyTorch · FastAPI · Vue 3 · WebSocket · Docker
 
 [中文文档](README_zh.md) | [English Documentation](README.md)
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Vue 3](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org/)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
@@ -127,7 +127,7 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 
 | 组件 | 当前基线 |
 |------|----------|
-| Python | 当前测试套件支持 3.10+；新开发推荐 3.12 |
+| Python | 3.12+（CI、Release、Docker 与 Bridge 运行时基线） |
 | Node.js | 支持 22.12+；发布构建要求 Node.js 24 LTS |
 | 操作系统 | Windows 11 + WSL2、Ubuntu 22.04+，或 Docker 开发流程 |
 | 摄像头 | USB 设备、RTSP/HTTP 流、视频文件，或 mock 模式 |
@@ -142,7 +142,7 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
   受支持的工业系统。不要把 Windows 10 或 WSL2 作为生产运行底座。
 - **运行包装**：使用固定 digest 的容器或签名的应用包。生产主机不安装
   Node.js。
-- **运行镜像**：当前 Dockerfile 使用 Python 3.10 和 Node.js 24.22 构建镜像。
+- **运行镜像**：当前 Dockerfile 使用 Python 3.12 和 Node.js 24.22 构建镜像。
   生产发布前必须重新验证这两个运行时基线。
 - **算力与硬件**：无风扇或工业级主机、UPS 供电、足够 SSD 保存截图和日志，
   完成散热验证和 24/7 压力测试。CPU、GPU、NPU、内存和并发摄像头数量必须
