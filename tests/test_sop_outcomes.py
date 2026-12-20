@@ -189,7 +189,7 @@ def test_required_timeout_is_terminal_failure_without_success_completed_at():
 
 def test_non_strict_optional_timeout_does_not_fail_another_active_step():
     sop = _sop([
-        _step("optional_a", order=0, timeout=0, optional=True),
+        _step("optional_a", order=0, timeout=1, optional=True),
         _step("required_b", order=1, timeout=60),
     ])
     engine = StateMachineEngine(strict_order=False)
@@ -203,7 +203,9 @@ def test_non_strict_optional_timeout_does_not_fail_another_active_step():
     assert instance.step_statuses["optional_a"] is StepStatus.ACTIVE
     assert instance.step_statuses["required_b"] is StepStatus.ACTIVE
 
-    time.sleep(0.01)
+    # Make the optional step deterministically expired without sleeping or
+    # racing the initial hit against timeout=0.
+    instance._step_start_times["optional_a"] = time.time() - 2
     transitions = engine.check_all_timeouts_detailed()
     assert len(transitions) == 1
     transition, _ = transitions[0]
