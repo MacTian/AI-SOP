@@ -4,7 +4,7 @@ from pathlib import Path
 
 from alembic.config import Config as AlembicConfig
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker, declarative_base
 
@@ -15,13 +15,27 @@ def _create_engine():
     """Create a SQLite- or PostgreSQL-compatible engine."""
     backend = make_url(settings.database_url).get_backend_name()
     if backend == "sqlite":
-        return create_engine(
+        sqlite_engine = create_engine(
             settings.database_url,
             connect_args={
                 "check_same_thread": False,
                 "timeout": 30,
             },
         )
+
+        @event.listens_for(sqlite_engine, "connect")
+        def _enable_sqlite_wal(dbapi_connection, _connection_record):
+            # WAL lets readers (status polling/API) continue while terminal
+            # records, alert state, and Outbox rows are committed by workers.
+            cursor = dbapi_connection.cursor()
+            try:
+                cursor.execute("PRAGMA journal_mode=WAL")
+                cursor.execute("PRAGMA busy_timeout=30000")
+                cursor.execute("PRAGMA synchronous=NORMAL")
+            finally:
+                cursor.close()
+
+        return sqlite_engine
     return create_engine(
         settings.database_url,
         pool_pre_ping=True,
