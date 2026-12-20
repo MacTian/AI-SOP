@@ -49,6 +49,26 @@ def _create_sop(client, auth_headers, sop_id, step_timeout=60):
     return payload
 
 
+def _stop_and_delete(client, auth_headers, sop_id):
+    """Cleanup can race a background timeout transaction on SQLite."""
+    client.post(f"/api/monitor/stop/{sop_id}", headers=auth_headers)
+    last_error = None
+    for attempt in range(8):
+        try:
+            response = client.delete(
+                f"/api/sop/{sop_id}",
+                headers=auth_headers,
+            )
+            if response.status_code in (200, 404):
+                return
+            last_error = RuntimeError(response.text)
+        except Exception as exc:  # transient sqlite "database is locked"
+            last_error = exc
+        time.sleep(0.25 * (attempt + 1))
+    if last_error is not None:
+        raise last_error
+
+
 @pytest.fixture
 def lifecycle_sop(client, auth_headers):
     """A freshly created SOP, deleted again afterwards."""
@@ -57,8 +77,7 @@ def lifecycle_sop(client, auth_headers):
     try:
         yield sop_id
     finally:
-        client.post(f"/api/monitor/stop/{sop_id}", headers=auth_headers)
-        client.delete(f"/api/sop/{sop_id}", headers=auth_headers)
+        _stop_and_delete(client, auth_headers, sop_id)
 
 
 def _feed(sop_id, class_name, times):
@@ -191,8 +210,7 @@ def test_timeout_sweep_emits_event_and_alert(client, auth_headers, no_background
         ).json()["records"]
         assert any(r["status"] == "timeout" and r["step_id"] == "s1" for r in records)
     finally:
-        client.post(f"/api/monitor/stop/{sop_id}", headers=auth_headers)
-        client.delete(f"/api/sop/{sop_id}", headers=auth_headers)
+        _stop_and_delete(client, auth_headers, sop_id)
 
 
 def test_timeout_supervisor_runs_in_background(client, auth_headers):
