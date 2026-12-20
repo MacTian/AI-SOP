@@ -4,6 +4,13 @@
 
 ### Fixed
 
+- Reject empty definitions, blank step IDs, and duplicate step IDs in the SOP
+  schema; repair training step reorder so every step appears exactly once.
+- Route offline video analysis and auto-labeling through the ModelManager's
+  current detector and remove per-request reloads.
+- Reload rules/cache after training saves a SOP and replace running instances
+  when a definition changes; serve multi-camera snapshots from the requested
+  camera.
 - Persist terminal SOP instances in `sop_runs` with definition version/hash,
   completed/skipped counts, failed step IDs, and timestamps. Completion stats
   now report `completion_rate` from completed/terminal runs, while legacy

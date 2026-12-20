@@ -12,6 +12,7 @@ _session = None
 _analyzer = None
 _sop_manager = None
 _lstm_trainer = None
+_on_sop_change_callback = None
 
 
 def set_session(session):
@@ -32,6 +33,11 @@ def set_sop_manager(manager):
 def set_lstm_trainer(trainer):
     global _lstm_trainer
     _lstm_trainer = trainer
+
+
+def set_on_sop_change_callback(callback):
+    global _on_sop_change_callback
+    _on_sop_change_callback = callback
 
 
 class TrainingStartRequest(BaseModel):
@@ -178,21 +184,28 @@ async def reorder_steps(step_ids: list[str]):
     """Reorder steps by providing step_ids in desired order."""
     global _analyzed_steps
 
-    id_map = {s["step_id"]: s for s in _analyzed_steps}
-    reordered = []
-    for i, sid in enumerate(step_ids):
-        if sid in id_map:
-            step = id_map[sid]
-            step["order"] = i
-            step["step_id"] = f"auto_step_{i + 1}"
-            reordered.append(step)
+    original = list(_analyzed_steps)
+    id_map = {s["step_id"]: s for s in original}
+    if len(step_ids) != len(set(step_ids)):
+        raise HTTPException(status_code=400, detail="Duplicate step_id in reorder")
+    unknown = [sid for sid in step_ids if sid not in id_map]
+    if unknown:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown step_id in reorder: {unknown[0]}",
+        )
 
-    # Add any remaining steps not in the list
-    for step in _analyzed_steps:
-        if step["step_id"] not in id_map:
-            step["order"] = len(reordered)
-            step["step_id"] = f"auto_step_{len(reordered) + 1}"
-            reordered.append(step)
+    requested = set(step_ids)
+    ordered_originals = [id_map[sid] for sid in step_ids]
+    ordered_originals.extend(
+        step for step in original if step["step_id"] not in requested
+    )
+    reordered = []
+    for i, old_step in enumerate(ordered_originals):
+        step = dict(old_step)
+        step["order"] = i
+        step["step_id"] = f"auto_step_{i + 1}"
+        reordered.append(step)
 
     _analyzed_steps = reordered
     return {"status": "reordered", "steps": len(_analyzed_steps)}
@@ -236,6 +249,8 @@ async def save_as_sop(req: SaveSopRequest):
         steps=steps,
     )
     _sop_manager.save(sop)
+    if _on_sop_change_callback is not None:
+        _on_sop_change_callback()
 
     # Reset training session
     if _session:

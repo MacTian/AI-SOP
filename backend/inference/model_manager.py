@@ -12,7 +12,16 @@ class ModelManager:
     def __init__(self, detector_factory):
         self._detector_factory = detector_factory
         self._engines = []
+        self._current_detector = None
         self._lock = threading.RLock()
+
+    def set_current_detector(self, detector) -> None:
+        with self._lock:
+            self._current_detector = detector
+
+    def get_current_detector(self):
+        with self._lock:
+            return self._current_detector
 
     def register_engine(self, engine) -> None:
         with self._lock:
@@ -53,6 +62,7 @@ class ModelManager:
                 previous = [engine.detector for engine in engines]
                 for engine, candidate in zip(engines, candidates):
                     engine.detector = candidate
+                self._current_detector = candidates[0]
             except Exception:
                 for engine, old_detector in zip(engines, previous):
                     engine.detector = old_detector

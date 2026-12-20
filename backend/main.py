@@ -305,6 +305,11 @@ def sync_sop_instances(
     for camera_id, sop_id in desired - existing:
         state_machine.start_sop(sops[sop_id], camera_id=camera_id)
 
+    for camera_id, sop_id in desired & existing:
+        instance = state_machine.get_instance(sop_id, camera_id=camera_id)
+        if instance is not None and instance.definition != sops[sop_id]:
+            state_machine.start_sop(sops[sop_id], camera_id=camera_id)
+
 
 def restart_demo_sop_if_complete(
     state_machine,
@@ -439,6 +444,7 @@ async def lifespan(app: FastAPI):
     detector = create_detector()
     inference_engine = InferenceEngine(camera, detector)
     model_manager = ModelManager(lambda: create_detector())
+    model_manager.set_current_detector(detector)
     yolo_training_api.set_model_manager(model_manager)
     state_machine = StateMachineEngine(strict_order=settings.strict_order)
     alert_manager = AlertManager(store=AlertStore(SessionLocal))
@@ -501,6 +507,9 @@ async def lifespan(app: FastAPI):
 
     # Wire up video analysis API
     video_analysis_api.set_detector(detector)
+    video_analysis_api.set_detector_provider(
+        model_manager.get_current_detector
+    )
     video_analysis_api.set_preprocessor(inference_engine.preprocessor)
     video_analysis_api.set_rule_engine(rule_engine)
     video_analysis_api.set_sop_manager(sop_manager)
@@ -508,6 +517,8 @@ async def lifespan(app: FastAPI):
     # Wire up labeling API
     from backend.api.labeling import set_detector
     set_detector(detector)
+    from backend.api import labeling as labeling_api
+    labeling_api.set_detector_provider(model_manager.get_current_detector)
 
     # Wire up monitor API for candidate tracking
     monitor_api.set_inference_engine(inference_engine)
@@ -553,6 +564,7 @@ async def lifespan(app: FastAPI):
         _resync_bound_instances()
         logger.info("Reloaded SOP rules and cache after change")
     set_on_change_callback(_on_sop_change)
+    training_api.set_on_sop_change_callback(_on_sop_change)
 
     # Detection result callback: detection → rules → state machine → alert → db → ws
     def _frame_for_camera(camera_id: str):

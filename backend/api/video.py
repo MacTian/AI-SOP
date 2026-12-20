@@ -220,6 +220,20 @@ async def video_snapshot(
     """Get a single JPEG snapshot with detection boxes."""
     from fastapi.responses import Response
 
+    if _multi_camera is not None:
+        frame = _multi_camera.get_frame(camera_id)
+        if frame is None:
+            raise HTTPException(
+                status_code=503,
+                detail=f"No frame available for camera {camera_id}",
+            )
+        jpeg_bytes = (
+            _preprocessor.to_jpeg(frame)
+            if _preprocessor
+            else _make_placeholder_frame()
+        )
+        return Response(content=jpeg_bytes, media_type="image/jpeg")
+
     if _capture is None or not _capture.is_running:
         raise HTTPException(status_code=503, detail="Camera not available")
 

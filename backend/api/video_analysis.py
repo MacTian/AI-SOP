@@ -14,6 +14,7 @@ router = APIRouter(prefix="/api/video", tags=["Video Analysis"], dependencies=[D
 
 # Will be set by main.py
 _detector = None
+_detector_provider = None
 _preprocessor = None
 _rule_engine = None
 _sop_manager = None
@@ -22,6 +23,19 @@ _sop_manager = None
 def set_detector(detector):
     global _detector
     _detector = detector
+
+
+def set_detector_provider(provider):
+    global _detector_provider
+    _detector_provider = provider
+
+
+def _current_detector():
+    if _detector_provider is not None:
+        detector = _detector_provider()
+        if detector is not None:
+            return detector
+    return _detector
 
 
 def set_preprocessor(preprocessor):
@@ -108,7 +122,9 @@ async def analyze_video(
         frame_idx = 0
         processed_count = 0
 
-        _detector.load_model()
+        detector = _current_detector()
+        if detector is None:
+            raise HTTPException(status_code=503, detail="Detector not initialized")
 
         while cap.isOpened() and processed_count < max_frames:
             ret, frame = cap.read()
@@ -123,7 +139,7 @@ async def analyze_video(
                     processed = frame
 
                 # Detect
-                result = _detector.detect(processed)
+                result = detector.detect(processed)
 
                 # Check against rules
                 frame_detections = []

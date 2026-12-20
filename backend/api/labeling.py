@@ -17,11 +17,25 @@ router = APIRouter(prefix="/api/label", tags=["Labeling"], dependencies=[Depends
 
 # Will be set by main.py
 _detector = None
+_detector_provider = None
 
 
 def set_detector(detector):
     global _detector
     _detector = detector
+
+
+def set_detector_provider(provider):
+    global _detector_provider
+    _detector_provider = provider
+
+
+def _current_detector():
+    if _detector_provider is not None:
+        detector = _detector_provider()
+        if detector is not None:
+            return detector
+    return _detector
 
 
 @router.post("/auto")
@@ -36,7 +50,10 @@ async def auto_label(file: UploadFile = File(...)):
     if img is None:
         raise HTTPException(status_code=400, detail="Invalid image file")
 
-    results = _detector.detect(img)
+    detector = _current_detector()
+    if detector is None:
+        raise HTTPException(status_code=503, detail="Detector not initialized")
+    results = detector.detect(img)
     h, w = img.shape[:2]
 
     detections = []
@@ -72,7 +89,10 @@ async def batch_label(files: list[UploadFile] = File(...)):
             results.append({"filename": file.filename, "error": "Invalid image"})
             continue
 
-        det_result = _detector.detect(img)
+        detector = _current_detector()
+        if detector is None:
+            raise HTTPException(status_code=503, detail="Detector not initialized")
+        det_result = detector.detect(img)
         h, w = img.shape[:2]
         results.append({
             "filename": file.filename,

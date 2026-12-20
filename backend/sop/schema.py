@@ -1,6 +1,6 @@
 """SOP YAML schema definitions using Pydantic."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from backend.config import settings
 
@@ -30,6 +30,14 @@ class SopStep(BaseModel):
     rule: StepRule = Field(default_factory=StepRule)
     is_optional: bool = False
 
+    @field_validator("step_id")
+    @classmethod
+    def validate_step_id(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("step_id must not be blank")
+        return value
+
 
 class SopDefinition(BaseModel):
     """Full SOP definition loaded from YAML."""
@@ -37,6 +45,13 @@ class SopDefinition(BaseModel):
     name: str
     version: str = "1.0"
     description: str = ""
-    steps: list[SopStep]
+    steps: list[SopStep] = Field(min_length=1)
     # Positive values enforce a whole-SOP deadline; 0 disables the limit.
     max_total_duration: int = Field(default=3600, ge=0, le=86400)
+
+    @model_validator(mode="after")
+    def validate_unique_step_ids(self):
+        ids = [step.step_id for step in self.steps]
+        if len(ids) != len(set(ids)):
+            raise ValueError("step_id values must be unique within a SOP")
+        return self
