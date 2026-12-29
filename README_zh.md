@@ -41,6 +41,8 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 
 如果这个项目对你有帮助，Star 可以让更多开发者发现它，Fork 则能给你一个清晰的二次开发起点。
 
+> **已经跑起来了？** 欢迎提交一份 [部署反馈](https://github.com/MacTian/AI-SOP/issues/new?template=deployment-feedback.yml)（成功和失败案例都欢迎），有想法时直接 [提功能建议](https://github.com/MacTian/AI-SOP/issues/new?template=feature-request.yml)；想贡献代码可以从 [参与贡献](#参与贡献) 里的起步方向开始。
+
 ## 界面截图
 
 ### 实时监控 Dashboard
@@ -845,7 +847,9 @@ outbox_events、audit_events 以及追加式审计触发器。SQLite 试点模�
 - [.NET 8 / C# HTTP 与 WebSocket 接入](docs/integrations/dotnet-http-websocket.md)
 - [第三方组件与模型许可说明](docs/third-party-notices.md)
 - [运营指标与复盘基线](docs/operations/adoption-metrics.md)
+- [发版检查清单](docs/operations/release-checklist.md)
 - [提交部署反馈](https://github.com/MacTian/AI-SOP/issues/new?template=deployment-feedback.yml)
+- [提功能建议](https://github.com/MacTian/AI-SOP/issues/new?template=feature-request.yml)
 - [报告 Bug](https://github.com/MacTian/AI-SOP/issues/new?template=bug-report.yml)
 - [私下报告安全问题](SECURITY.md)
 - [先试离线演示](README_zh.md#方式一3-分钟离线演示)

@@ -73,6 +73,10 @@ def test_adoption_metrics_doc_contains_baseline_and_commands():
         "traffic/clones",
         "deployment-feedback",
         "v0.3.0",
+        "2026-12-29",
+        "44.7%",
+        "559",
+        "506",
     ):
         assert value in text
 

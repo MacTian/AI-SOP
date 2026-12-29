@@ -6,3 +6,9 @@ contact_links:
   - name: 部署与边缘推理文档
     url: https://github.com/MacTian/AI-SOP/tree/main/docs/deployment
     about: 查看 PostgreSQL、边缘推理和管理员恢复说明
+  - name: Fork 改造指南
+    url: https://github.com/MacTian/AI-SOP/blob/main/docs/fork-adaptation.md
+    about: Fork 后替换 SOP、模型和集成点的步骤
+  - name: English Quick Start
+    url: https://github.com/MacTian/AI-SOP/blob/main/QUICKSTART_EN.md
+    about: 3-minute offline demo and local development in English

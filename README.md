@@ -41,6 +41,8 @@ AI SOP Monitor is an open-source, end-to-end reference application for real-time
 
 If that sounds useful, a star helps more builders discover the project, and a fork gives you a clean starting point for your own SOP rules.
 
+> **Already running it?** Share a [deployment report](https://github.com/MacTian/AI-SOP/issues/new?template=deployment-feedback.yml) (successes and failures are both welcome), or open a [feature request](https://github.com/MacTian/AI-SOP/issues/new?template=feature-request.yml). Ready to contribute code? Start from the good-first directions in [Contributing](#contributing).
+
 ## Screenshots
 
 ### Monitoring Dashboard
@@ -905,7 +907,9 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 - [.NET 8 / C# HTTP and WebSocket integration](docs/integrations/dotnet-http-websocket.md)
 - [Third-party components and model notices](docs/third-party-notices.md)
 - [Adoption metrics and review baseline](docs/operations/adoption-metrics.md)
+- [Release checklist](docs/operations/release-checklist.md)
 - [Share a deployment report](https://github.com/MacTian/AI-SOP/issues/new?template=deployment-feedback.yml)
+- [Request a feature](https://github.com/MacTian/AI-SOP/issues/new?template=feature-request.yml)
 - [Report a bug](https://github.com/MacTian/AI-SOP/issues/new?template=bug-report.yml)
 - [Report a security issue privately](SECURITY.md)
 - [Try the offline demo](README.md#option-1-3-minute-offline-demo)

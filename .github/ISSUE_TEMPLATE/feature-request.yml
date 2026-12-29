@@ -1,0 +1,71 @@
+name: 功能建议 / 场景适配
+description: 提出新功能、SOP 场景适配或集成需求
+title: "[建议] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请不要粘贴密码、Token、Cookie、内网地址或含敏感信息的截图。
+        如果只是报告一次运行结果，请使用「部署反馈」模板。
+
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景
+      description: 你在什么工位、业务流程或项目中遇到了什么限制？
+      placeholder: 例如：装配工位有 3 路摄像头，需要按班组区分 SOP 记录
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 当前问题或痛点
+      description: 现在的版本为什么不够用？有没有临时绕过方式？
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的方案
+      description: 希望新增或调整什么行为、配置项、接口或界面？
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及模块
+      options:
+        - SOP 规则与状态机
+        - 推理模型（YOLO / LSTM / ONNX / RKNN / TensorRT）
+        - 摄像头与视频源
+        - 告警与外部集成（Webhook / MQTT / OPC UA / Modbus）
+        - 前端界面与数据标注
+        - 部署与运维
+        - 文档
+        - 不确定
+    validations:
+      required: true
+
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: 是否愿意参与
+      options:
+        - 愿意提交 PR
+        - 可以协助测试或提供样本
+        - 仅提出建议
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充信息
+      description: 相关截图、脱敏日志、参考链接或 SOP 示例
+      render: text
+    validations:
+      required: false

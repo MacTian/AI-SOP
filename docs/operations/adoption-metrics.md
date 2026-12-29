@@ -1,5 +1,41 @@
 # AI-SOP 运营指标与复盘基线
 
+## 2026-12-29 复核
+
+| 指标 | 当前值 | 口径 |
+|---|---:|---|
+| Star | 38 | GitHub 仓库公开计数 |
+| Fork | 17 | GitHub 仓库公开计数 |
+| Fork / Star | 44.7% | 17 / 38 |
+| 同时 Star 和 Fork | 8 | 8 人均在分钟级完成双动作 |
+| 最近 14 天浏览 | 559 次 / 167 个独立访问者 | GitHub Traffic API |
+| 最近 14 天 Clone | 506 次 / 211 个独立 Clone 账号 | 含自动拉取，不等同真实用户 |
+| 正式 Release | 3（v0.3.0 / v0.3.1 / v0.3.2） | GitHub Release |
+| 部署反馈 Issue | 0 | 填写 `deployment-feedback` 模板的 Issue |
+| Open Issue | 0 | 公开 Issue 计数 |
+
+读数与观察：
+
+- 12 月新增 18 Star（占全年 47%），与 v0.3.0–v0.3.2 发版和后续修复节奏重合；
+  12 月 16 日单日 +3 Star。
+- 独立 Clone 账号（211）多于独立访问者（167），仍以直接拉取为主；
+  Fork 已出现 3 个改名衍生项目（`AI-SOP_VUE-PY`、`AI-SOPAdv`、`AI-SOP-2`），
+  但所有 Fork 仍为 0 Star、无外部 PR。
+- 主要来源：`github.com` 49、Bing 19、Google 9；
+  `kaiyuanbang.cn` 7、`relatedrepos.com` 5、`kdocs.cn` 3。
+- 访问页面以仓库首页 247 和 `README_zh.md` 130 为主，中文 README 是主入口。
+- 关键缺口是「取用多、反馈少」：17 个 Fork 对应 0 条部署反馈。
+
+本轮优化动作（2026-12-29）：
+
+- 中英文 README 顶部增加部署反馈 / 功能建议入口。
+- 新增 `feature-request.yml` 功能建议模板，并在 Issue 模板选择页增加
+  Fork 改造指南和 English Quick Start 链接。
+- `CONTRIBUTING.md` 增加「欢迎的贡献方向（适合首个 PR）」和英文说明。
+- 新增 `docs/operations/release-checklist.md`，固定版本号同步与发布检查流程。
+- 后续待办：维护者确认是否开启 GitHub Discussions；发布 2–3 个
+  `good first issue` 引导首个外部 PR；下一版本按发版检查清单发布。
+
 ## 2026-12-16 基线
 
 | 指标 | 基线值 | 口径 |
