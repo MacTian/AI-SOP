@@ -17,6 +17,7 @@ from backend.sop.state_machine import StateMachineEngine, StepStatus
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE_DIR = ROOT / "sop_definitions" / "templates"
 TEMPLATE_IDS = [
+    "cable_assembly",
     "electronics_assembly",
     "machine_operation",
     "packaging",

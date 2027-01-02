@@ -1,0 +1,76 @@
+sop_id: cable_assembly
+name: "线束装配流程（示例模板，需按工位标定）"
+category: "manufacturing"
+description: "示例模板：仅用于演示 SOP 规则结构，禁止直接用于合规判定。每个步骤都要求对应时序动作标签；上线前必须按实际工位标定模型动作类别、对象、手势、ROI 与超时。未配置动作模型时步骤会保持未完成（失败关闭）。"
+max_total_duration: 1500
+
+steps:
+  - step_id: pick_harness
+    name: "取线束"
+    description: "从料盒中取出待装配线束；示例动作标签 pick_harness"
+    order: 0
+    estimated_duration: 20
+    timeout: 90
+    rule:
+      expected_objects: ["person", "cable"]
+      expected_gestures: ["pick_up"]
+      expected_actions: ["pick_harness"]
+      min_confidence: 0.6
+      required_count: 2
+      confirm_frames: 3
+
+  - step_id: insert_connector
+    name: "插接端子"
+    description: "将线束端头插入对应连接器并确认到位；示例动作标签 insert_connector"
+    order: 1
+    estimated_duration: 40
+    timeout: 180
+    rule:
+      expected_objects: ["person", "cable", "connector"]
+      expected_gestures: ["grab"]
+      expected_actions: ["insert_connector"]
+      min_confidence: 0.6
+      required_count: 2
+      confirm_frames: 3
+
+  - step_id: fasten_screw
+    name: "锁付螺钉"
+    description: "使用螺丝刀锁紧连接器固定螺钉；示例动作标签 fasten_screw"
+    order: 2
+    estimated_duration: 45
+    timeout: 180
+    rule:
+      expected_objects: ["person", "screwdriver", "screws"]
+      expected_gestures: ["grab"]
+      expected_actions: ["fasten_screw"]
+      min_confidence: 0.6
+      required_count: 2
+      confirm_frames: 3
+
+  - step_id: inspect_connection
+    name: "导通与外观检查"
+    description: "检查端子插接外观并在检测台/显示器确认导通结果；示例动作标签 check_connection"
+    order: 3
+    estimated_duration: 30
+    timeout: 120
+    rule:
+      expected_objects: ["person", "cable", "monitor"]
+      expected_gestures: ["point"]
+      expected_actions: ["check_connection"]
+      min_confidence: 0.6
+      required_count: 2
+      confirm_frames: 3
+
+  - step_id: pack_harness
+    name: "收料"
+    description: "将检验合格的线束放入周转箱；示例动作标签 pack_harness"
+    order: 4
+    estimated_duration: 20
+    timeout: 90
+    rule:
+      expected_objects: ["person", "cable", "box"]
+      expected_gestures: ["put_down"]
+      expected_actions: ["pack_harness"]
+      min_confidence: 0.6
+      required_count: 2
+      confirm_frames: 3

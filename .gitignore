@@ -15,9 +15,13 @@ frontend/dist/
 static/
 .vite/
 
-# Models (downloaded at runtime)
+# Models (downloaded or exported at runtime)
 *.pt
 !models/.gitkeep
+models/*.onnx
+models/*.names.json
+models/*.engine
+models/*.rknn
 
 # IDE
 .vscode/

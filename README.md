@@ -79,7 +79,7 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 ### Observability & Integration
 - **Runtime Metrics** — `GET /health` exposes uptime, camera count, inference throughput, per-camera latency, reconnects, and SOP event counts
 - **Video Benchmark CLI** — Reproducible latency and throughput reports from recorded video
-- **Signed Webhooks** — HMAC-SHA256 signed event delivery with `X-AI-SOP-Signature`
+- **Signed Webhooks** — HMAC-SHA256 signed event delivery with `X-AI-SOP-Signature` (see the [minimal HMAC receiver example](docs/integrations/webhook-hmac-receiver.md))
 - **MQTT Events** — Optional MQTT publishing for MES, PLC bridges, or external automation
 - **OPC UA / Modbus Bridge** — Optional sidecar maps SOP events to PLC tags, waits for an acknowledgement, and reports ack/timeout back through `POST /api/integrations/acks`
 - **Non-Blocking Event Delivery** — One bounded queue per sink keeps slow Webhooks/MQTT away from camera inference
@@ -110,7 +110,7 @@ If that sounds useful, a star helps more builders discover the project, and a fo
 - **Data Visualization** — ECharts charts: detection timeline, status distribution, completion rate statistics
 
 ### SOP Management
-- **Example SOP Templates** — 4 structural examples (electronic assembly, quality inspection, packaging, equipment operation). Every step requires an explicit temporal action label and fails closed without an action model; calibrate each template for the station before using it for production compliance decisions.
+- **Example SOP Templates** — 5 structural examples (electronic assembly, quality inspection, packaging, equipment operation, cable assembly). Every step requires an explicit temporal action label and fails closed without an action model; calibrate each template for the station before using it for production compliance decisions. See [SOP templates and scenario notes](docs/sop-templates.md).
 - **SOP Editor** — Frontend visual SOP creation and editing
 - **Training Function** — Record → Auto-analyze steps → Manual optimization → Save as SOP
 - **Video File Analysis** — Upload video files for offline SOP compliance analysis
@@ -364,7 +364,7 @@ sop-monitor/
 │       └── auth.js                 # Pinia auth state
 ├── sop_definitions/
 │   ├── example_assembly.yaml       # Example SOP
-│   └── templates/                  # 4 example templates (calibrate per station)
+│   └── templates/                  # 5 example templates (calibrate per station)
 ├── tests/                          # Backend security, API, migration, and runtime tests
 ├── scripts/                        # Startup + benchmark scripts
 ├── Dockerfile                      # Multi-stage build (frontend + backend)
@@ -715,6 +715,10 @@ Hand-landmark gestures, LSTM training, and the temporal model require
 `requirements.txt` (PyTorch). When no temporal model is configured, the app
 starts without importing torch.
 
+For measured CPU throughput/latency, a full local or Docker launch, `/health`
+output, and known limitations, see the
+[ONNX Runtime CPU deployment guide](docs/deployment/onnx-cpu.md).
+
 ### Edge Backends (RKNN / TensorRT)
 
 `SOP_INFERENCE_BACKEND=rknn` and `tensorrt` are available behind the same
@@ -944,6 +948,9 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 - [Fork adaptation guide](docs/fork-adaptation.md)
 - [.NET 8 / C# HTTP and WebSocket integration](docs/integrations/dotnet-http-websocket.md)
+- [Webhook HMAC-SHA256 receiver example](docs/integrations/webhook-hmac-receiver.md)
+- [ONNX Runtime CPU deployment guide](docs/deployment/onnx-cpu.md)
+- [SOP templates and scenario notes](docs/sop-templates.md)
 - [Third-party components and model notices](docs/third-party-notices.md)
 - [Adoption metrics and review baseline](docs/operations/adoption-metrics.md)
 - [Release checklist](docs/operations/release-checklist.md)

@@ -316,3 +316,23 @@
 ### 验证
 - 108 个测试全部通过
 - 前端构建成功
+
+---
+
+# 2027-01-02 开源反馈 Issue 处理（#4 / #5 / #6）
+
+- [x] #5 Webhook HMAC 接收端最小示例：`docs/integrations/webhook-hmac-receiver.md`
+  （标准库 Python 接收端，原始请求体 HMAC-SHA256 + `hmac.compare_digest`，
+  401/200 自测通过；README 中英文加入口链接）
+- [x] #6 ONNX Runtime CPU 实测部署指南：`docs/deployment/onnx-cpu.md`
+  （yolo26n 导出 + i9-12950HX/WSL2 实测：ONNX CPU 33.37 fps / P50 23.55ms /
+  P95 49.27ms，torch CPU 基线 9.22 fps；含本地与 Docker 启动、`/health`
+  实测输出与已知限制；`.gitignore` 忽略导出的模型文件）
+- [x] #4 SOP 示例模板与场景说明：`sop_definitions/templates/cable_assembly.yaml`
+  + `docs/sop-templates.md`（线束装配 5 步流程、视角/对象/误报规避/标定步骤；
+  README 中英文模板数量与说明同步）
+- [x] 文档契约测试：`tests/test_docs_contract.py` 新增 3 份文档与链接校验；
+  `tests/test_template_judgment.py` 纳入 `cable_assembly`
+- 验证：全量后端测试 576 passed, 4 skipped；目标契约/模板/API 测试 46 passed；
+  接收端实测有效签名 200 / 无效签名 401；ONNX 服务 `/health` 实测
+  `mode=ready, backend=onnx`；前端测试 8 passed、构建成功

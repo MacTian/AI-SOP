@@ -10,6 +10,9 @@ def test_required_operational_docs_exist():
     for name in (
         "docs/fork-adaptation.md",
         "docs/integrations/dotnet-http-websocket.md",
+        "docs/integrations/webhook-hmac-receiver.md",
+        "docs/deployment/onnx-cpu.md",
+        "docs/sop-templates.md",
         "docs/third-party-notices.md",
     ):
         assert (ROOT / name).is_file(), name
@@ -20,7 +23,63 @@ def test_readmes_link_operational_docs():
         text = (ROOT / name).read_text(encoding="utf-8")
         assert "docs/fork-adaptation.md" in text
         assert "docs/integrations/dotnet-http-websocket.md" in text
+        assert "docs/integrations/webhook-hmac-receiver.md" in text
+        assert "docs/deployment/onnx-cpu.md" in text
+        assert "docs/sop-templates.md" in text
         assert "docs/third-party-notices.md" in text
+
+
+def test_webhook_receiver_example_covers_hmac_contract():
+    text = (
+        ROOT / "docs" / "integrations" / "webhook-hmac-receiver.md"
+    ).read_text(encoding="utf-8")
+
+    for value in (
+        "SOP_WEBHOOK_SECRET",
+        "X-AI-SOP-Signature",
+        "X-AI-SOP-Event",
+        "hmac.new",
+        "hashlib.sha256",
+        "hmac.compare_digest",
+        "401",
+        "200",
+        "event_id",
+        "curl",
+        "非安全联锁",
+    ):
+        assert value in text, value
+
+
+def test_onnx_cpu_guide_covers_export_health_and_limits():
+    text = (ROOT / "docs" / "deployment" / "onnx-cpu.md").read_text(
+        encoding="utf-8"
+    )
+
+    for value in (
+        "scripts/export_onnx.py",
+        "SOP_INFERENCE_BACKEND=onnx",
+        "CPUExecutionProvider",
+        "SOP_ONNX_MODEL_PATH",
+        "SOP_INFERENCE_STRICT",
+        "/health",
+        "inference_health",
+        "onnxruntime",
+        "processed_fps",
+        "P95",
+        "失败关闭",
+    ):
+        assert value in text, value
+
+
+def test_sop_templates_doc_lists_every_template():
+    text = (ROOT / "docs" / "sop-templates.md").read_text(encoding="utf-8")
+    template_dir = ROOT / "sop_definitions" / "templates"
+
+    for template_file in sorted(template_dir.glob("*.yaml")):
+        assert template_file.stem in text, template_file.name
+
+    for value in ("非安全联锁", "cable_assembly", "常见误报"):
+        assert value in text, value
 
 
 def test_dotnet_guide_matches_backend_contracts():

@@ -79,7 +79,7 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 ### 可观测与集成
 - **运行指标** — `GET /health` 返回运行时长、摄像头数量、推理吞吐、各路延迟、重连次数和 SOP 事件数
 - **视频基准测试** — 对录制视频生成可复现的延迟和吞吐报告
-- **签名 Webhook** — 使用 HMAC-SHA256 和 `X-AI-SOP-Signature` 发送事件
+- **签名 Webhook** — 使用 HMAC-SHA256 和 `X-AI-SOP-Signature` 发送事件（见 [Webhook HMAC 接收端最小示例](docs/integrations/webhook-hmac-receiver.md)）
 - **MQTT 事件** — 可选发布到 MQTT，用于 MES、PLC 网桥或外部自动化
 - **OPC UA / Modbus 桥接** — 可选 sidecar 将 SOP 事件映射到 PLC tag，等待确认后通过 `POST /api/integrations/acks` 回写 ack/timeout
 - **非阻塞事件投递** — 每个 Sink 使用独立有界队列，慢 Webhook/MQTT 不会阻塞摄像头推理
@@ -110,7 +110,7 @@ AI SOP Monitor 是一个开源、端到端的实时 SOP 合规监控参考项目
 - **数据可视化** — ECharts 图表：检测时序、状态分布、完成率统计
 
 ### SOP 管理
-- **SOP 示例模板** — 4 个结构示例（电子组装、质量检测、包装、设备操作），每个步骤要求显式时序动作标签；未配置动作模型时失败关闭，不可直接用于产线合规判定，使用前必须按工位标定
+- **SOP 示例模板** — 5 个结构示例（电子组装、质量检测、包装、设备操作、线束装配），每个步骤要求显式时序动作标签；未配置动作模型时失败关闭，不可直接用于产线合规判定，使用前必须按工位标定。场景说明见 [SOP 示例模板与场景说明](docs/sop-templates.md)
 - **SOP 编辑器** — 前端可视化创建/编辑 SOP
 - **训练功能** — 录像 → 自动分析步骤 → 手动优化 → 保存为 SOP
 - **视频文件分析** — 上传视频文件离线分析 SOP 合规性
@@ -347,7 +347,7 @@ sop-monitor/
 │       └── auth.js                 # Pinia 认证状态
 ├── sop_definitions/
 │   ├── example_assembly.yaml       # 示例 SOP
-│   └── templates/                  # 4 个示例模板（需按工位标定）
+│   └── templates/                  # 5 个示例模板（需按工位标定）
 ├── tests/                          # 后端安全、API、迁移和运行时测试
 ├── scripts/                        # 启动与基准测试脚本
 ├── Dockerfile                      # 多阶段构建（前端 + 后端）
@@ -687,6 +687,9 @@ python3 scripts/benchmark_suite.py benchmarks/suite.example.json \
 手部关键点手势、LSTM 训练与时序模型需要 `requirements.txt`（PyTorch）。
 未配置时序模型时，应用启动不会导入 torch。
 
+CPU 实测吞吐/延迟、本地或 Docker 启动命令、`/health` 预期输出与已知限制见
+[ONNX Runtime CPU 后端实测部署指南](docs/deployment/onnx-cpu.md)。
+
 ### 边缘后端（RKNN / TensorRT）
 
 `SOP_INFERENCE_BACKEND=rknn` 与 `tensorrt` 通过同一检测器接口提供。RKNN 复用
@@ -882,6 +885,9 @@ outbox_events、audit_events 以及追加式审计触发器。SQLite 试点模�
 
 - [Fork 改造指南](docs/fork-adaptation.md)
 - [.NET 8 / C# HTTP 与 WebSocket 接入](docs/integrations/dotnet-http-websocket.md)
+- [Webhook HMAC-SHA256 接收端最小示例](docs/integrations/webhook-hmac-receiver.md)
+- [ONNX Runtime CPU 后端实测部署指南](docs/deployment/onnx-cpu.md)
+- [SOP 示例模板与场景说明](docs/sop-templates.md)
 - [第三方组件与模型许可说明](docs/third-party-notices.md)
 - [运营指标与复盘基线](docs/operations/adoption-metrics.md)
 - [发版检查清单](docs/operations/release-checklist.md)
