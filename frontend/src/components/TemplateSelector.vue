@@ -2,7 +2,7 @@
   <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
     <div class="bg-white rounded-lg shadow-xl w-full max-w-lg max-h-[80vh] flex flex-col">
       <div class="p-4 border-b flex items-center justify-between">
-        <h3 class="text-lg font-medium">Select Template</h3>
+        <h3 class="text-lg font-medium">{{ t('components.selectTemplate') }}</h3>
         <button @click="$emit('close')" class="text-gray-400 hover:text-gray-600">&times;</button>
       </div>
 
@@ -49,7 +49,9 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import http from '../api/http'
+import { useI18n } from '../i18n'
 
+const { t } = useI18n()
 const emit = defineEmits(['close', 'created'])
 
 const templates = ref([])

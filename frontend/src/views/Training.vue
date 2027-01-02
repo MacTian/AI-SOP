@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <h2 class="text-xl font-semibold">SOP Training</h2>
+    <h2 class="text-xl font-semibold">{{ t('training.title') }}</h2>
     <div
       v-if="trainingError"
       role="alert"
@@ -16,7 +16,7 @@
         <!-- Video Preview -->
         <div class="bg-white rounded-lg shadow-sm border overflow-hidden">
           <div class="p-4 border-b flex items-center justify-between">
-            <h3 class="font-medium">Camera Preview</h3>
+            <h3 class="font-medium">{{ t('training.cameraPreview') }}</h3>
             <div class="flex items-center space-x-2">
               <span
                 v-if="trainingStatus.status === 'recording'"
@@ -68,7 +68,7 @@
               :disabled="!sopName.trim()"
               class="px-6 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
             >
-              Start Training
+              {{ t('training.start') }}
             </button>
 
             <!-- Stop Button -->
@@ -77,7 +77,7 @@
               @click="stopTraining"
               class="px-6 py-2 bg-gray-700 text-white rounded-md hover:bg-gray-800 text-sm font-medium"
             >
-              Stop Training
+              {{ t('training.stop') }}
             </button>
 
             <!-- Reset Button -->
@@ -96,22 +96,22 @@
       <div class="space-y-4">
         <!-- Training Status Card -->
         <div class="bg-white rounded-lg shadow-sm border p-4">
-          <h3 class="font-medium mb-3">Training Status</h3>
+          <h3 class="font-medium mb-3">{{ t('training.status') }}</h3>
           <div class="space-y-2 text-sm">
             <div class="flex justify-between">
               <span class="text-gray-500">Status</span>
               <span class="font-medium">{{ trainingStatus.status || 'idle' }}</span>
             </div>
             <div class="flex justify-between">
-              <span class="text-gray-500">Frames</span>
+              <span class="text-gray-500">{{ t('training.frames') }}</span>
               <span class="font-medium">{{ trainingStatus.frame_count || 0 }}</span>
             </div>
             <div class="flex justify-between">
-              <span class="text-gray-500">Duration</span>
+              <span class="text-gray-500">{{ t('training.duration') }}</span>
               <span class="font-medium">{{ formatDuration(trainingStatus.duration || 0) }}</span>
             </div>
             <div v-if="analysisResult" class="flex justify-between">
-              <span class="text-gray-500">Steps Found</span>
+              <span class="text-gray-500">{{ t('training.stepsFound') }}</span>
               <span class="font-medium text-blue-600">{{ analysisResult.steps_found }}</span>
             </div>
           </div>
@@ -119,7 +119,7 @@
 
         <!-- Detected Steps Summary -->
         <div v-if="steps.length > 0" class="bg-white rounded-lg shadow-sm border p-4">
-          <h3 class="font-medium mb-3">Identified Steps</h3>
+          <h3 class="font-medium mb-3">{{ t('training.identifiedSteps') }}</h3>
           <div class="space-y-2">
             <div
               v-for="(step, i) in steps"
@@ -149,13 +149,14 @@
 
     <!-- LSTM Model Training Section -->
     <div class="bg-white rounded-lg shadow-sm border p-6">
-      <h3 class="font-medium mb-4">LSTM Action Classifier Training</h3>
+      <h3 class="font-medium mb-4">{{ t('training.lstmTitle') }}</h3>
       <p class="text-sm text-gray-500 mb-4">
-        Train an LSTM model for temporal action recognition. Uses synthetic data to learn step patterns
-        from YOLO detections + hand keypoint features.
+        Train an LSTM model for temporal action recognition from YOLO detections + hand keypoint
+        features. You can train on synthetic data, or record a real session, analyze its steps,
+        and train on the recorded feature windows with a held-out validation split.
       </p>
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Number of Classes</label>
           <input v-model.number="lstmForm.num_classes" type="number" min="2" max="20"
@@ -171,6 +172,11 @@
           <input v-model.number="lstmForm.hidden_size" type="number" min="32" max="512"
             class="w-full border rounded-md px-3 py-2 text-sm" />
         </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Window Timesteps</label>
+          <input v-model.number="lstmForm.timesteps" type="number" min="2" max="128"
+            class="w-full border rounded-md px-3 py-2 text-sm" />
+        </div>
       </div>
 
       <div class="flex items-center space-x-4">
@@ -179,12 +185,26 @@
           :disabled="lstmStatus.is_training"
           class="px-6 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
         >
-          {{ lstmStatus.is_training ? 'Training...' : 'Train LSTM Model' }}
+          {{ lstmStatus.is_training ? 'Training...' : 'Train (Synthetic)' }}
+        </button>
+        <button
+          @click="trainLstmSession"
+          :disabled="lstmStatus.is_training"
+          class="px-4 py-2 border border-purple-300 text-purple-700 rounded-md hover:bg-purple-50 disabled:opacity-50 text-sm"
+        >
+          Train on Recorded Session
+        </button>
+        <button
+          @click="exportSessionDataset"
+          :disabled="lstmStatus.is_training"
+          class="px-4 py-2 border rounded-md text-sm hover:bg-gray-50 disabled:opacity-50"
+        >
+          Export Session Dataset
         </button>
 
         <span v-if="lstmResult" class="text-sm" :class="lstmResult.status === 'completed' ? 'text-green-600' : 'text-red-600'">
           {{ lstmResult.status === 'completed'
-            ? `Done! Accuracy: ${(lstmResult.final_accuracy * 100).toFixed(1)}% (${lstmResult.elapsed_seconds}s)`
+            ? `Done! Train ${(lstmResult.final_accuracy * 100).toFixed(1)}%${lstmResult.validation_accuracy != null ? `, validation ${(lstmResult.validation_accuracy * 100).toFixed(1)}%` : ''} (${lstmResult.elapsed_seconds}s)`
             : lstmResult.error || 'Failed' }}
         </span>
       </div>
@@ -211,7 +231,7 @@
     <!-- Save Dialog -->
     <div v-if="showSaveDialog" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-md">
-        <h3 class="text-lg font-medium mb-4">Save as SOP</h3>
+        <h3 class="text-lg font-medium mb-4">{{ t('training.saveAsSop') }}</h3>
         <div class="space-y-3">
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">SOP ID</label>
@@ -239,6 +259,7 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import http from '../api/http'
+import { useI18n } from '../i18n'
 import { issueMediaTicket } from '../api/media'
 import StepEditor from '../components/StepEditor.vue'
 
@@ -254,11 +275,12 @@ const showSaveDialog = ref(false)
 const saveForm = ref({ sop_id: '', name: '', description: '' })
 
 // LSTM training
-const lstmForm = ref({ num_classes: 5, epochs: 30, hidden_size: 128 })
+const lstmForm = ref({ num_classes: 5, epochs: 30, hidden_size: 128, timesteps: 16 })
 const lstmStatus = ref({ is_training: false, history: [] })
 const lstmResult = ref(null)
 
 const timer = ref(0)
+const { t } = useI18n()
 const trainingError = ref('')
 let timerInterval = null
 let statusInterval = null
@@ -376,12 +398,53 @@ async function trainLstm() {
   lstmResult.value = null
   lstmStatus.value = { is_training: true, history: [] }
   try {
-    const { data } = await http.post('/api/training/lstm/train', lstmForm.value)
+    const { data } = await http.post('/api/training/lstm/train', {
+      num_classes: lstmForm.value.num_classes,
+      epochs: lstmForm.value.epochs,
+      hidden_size: lstmForm.value.hidden_size,
+    })
     lstmResult.value = data
     lstmStatus.value = { is_training: false, history: data.history || [] }
   } catch (e) {
-    lstmResult.value = { status: 'failed', error: e.response?.data?.error || e.message }
+    lstmResult.value = { status: 'failed', error: e.response?.data?.detail || e.response?.data?.error || e.message }
     lstmStatus.value = { is_training: false, history: [] }
+  }
+}
+
+async function trainLstmSession() {
+  lstmResult.value = null
+  lstmStatus.value = { is_training: true, history: [] }
+  try {
+    const form = new FormData()
+    form.append('timesteps', String(lstmForm.value.timesteps || 16))
+    form.append('epochs', String(lstmForm.value.epochs))
+    form.append('hidden_size', String(lstmForm.value.hidden_size))
+    form.append('validation_split', '0.2')
+    const { data } = await http.post('/api/training/lstm/train-session', form)
+    lstmResult.value = data
+    lstmStatus.value = { is_training: false, history: data.history || [] }
+  } catch (e) {
+    lstmResult.value = { status: 'failed', error: e.response?.data?.detail || e.message }
+    lstmStatus.value = { is_training: false, history: [] }
+  }
+}
+
+async function exportSessionDataset() {
+  try {
+    const { data } = await http.get('/api/training/lstm/session-dataset', {
+      params: { timesteps: lstmForm.value.timesteps || 16 },
+      responseType: 'blob',
+    })
+    const url = URL.createObjectURL(data)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'lstm_dataset.npz'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    lstmResult.value = { status: 'failed', error: e.response?.data?.detail || e.message }
   }
 }
 

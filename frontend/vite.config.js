@@ -11,6 +11,11 @@ export default defineConfig(({ mode }) => {
       outDir: '../static',
       emptyOutDir: true,
     },
+    test: {
+      environment: 'jsdom',
+      globals: true,
+      include: ['tests/**/*.test.js'],
+    },
     server: {
       port: 5173,
       host: '0.0.0.0',

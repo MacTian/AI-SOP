@@ -8,7 +8,7 @@
         <!-- Video File Analysis -->
         <div class="bg-white rounded-lg shadow-sm border p-4">
           <div class="flex items-center space-x-4">
-            <label class="text-sm font-medium text-gray-700">Analyze Video File:</label>
+            <label class="text-sm font-medium text-gray-700">{{ t('dashboard.analyzeVideo') }}</label>
             <input
               type="file"
               accept="video/*"
@@ -16,7 +16,7 @@
               ref="fileInput"
               class="text-sm text-gray-500 file:mr-4 file:py-1 file:px-3 file:rounded file:border-0 file:text-sm file:font-medium file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
             />
-            <span v-if="videoAnalyzing" class="text-sm text-blue-600">Analyzing...</span>
+            <span v-if="videoAnalyzing" class="text-sm text-blue-600">{{ t('dashboard.analyzing') }}</span>
           </div>
           <div v-if="videoResult" class="mt-3 text-sm">
             <div class="flex items-center space-x-4 text-gray-600">
@@ -46,7 +46,7 @@
 
     <!-- Top-3 Detection Candidates -->
     <div v-if="candidates.length > 0" class="bg-white rounded-lg shadow-sm border p-4">
-      <h3 class="font-medium mb-3">Top Detection Candidates</h3>
+      <h3 class="font-medium mb-3">{{ t('dashboard.candidates') }}</h3>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div
           v-for="(c, i) in candidates"
@@ -82,6 +82,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import http from '../api/http'
+import { useI18n } from '../i18n'
 import VideoStream from '../components/VideoStream.vue'
 import SopProgress from '../components/SopProgress.vue'
 import AlertPanel from '../components/AlertPanel.vue'
@@ -89,6 +90,7 @@ import StatsChart from '../components/StatsChart.vue'
 import { useMonitorStore } from '../stores/monitor'
 
 const store = useMonitorStore()
+const { t } = useI18n()
 const statsRefreshKey = ref(0)
 const candidates = ref([])
 const videoAnalyzing = ref(false)

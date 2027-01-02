@@ -2,7 +2,7 @@
   <div class="space-y-4">
     <!-- Header -->
     <div class="flex items-center justify-between">
-      <h2 class="text-xl font-semibold">YOLO Data Labeling</h2>
+      <h2 class="text-xl font-semibold">{{ t('labeling.title') }}</h2>
       <div class="flex items-center space-x-3">
         <span class="text-sm text-gray-500">{{ images.length }} images</span>
         <span class="text-sm text-gray-400">|</span>
@@ -17,7 +17,7 @@
       <div class="lg:col-span-2 space-y-3">
         <!-- Drawing Tools -->
         <div class="bg-white rounded-lg shadow-sm border p-3">
-          <h3 class="font-medium text-sm mb-2">Tools</h3>
+          <h3 class="font-medium text-sm mb-2">{{ t('labeling.tools') }}</h3>
           <div class="grid grid-cols-2 gap-1.5">
             <button @click="tool = 'rectangle'"
               class="px-2 py-1.5 text-xs rounded border text-center transition-colors"
@@ -79,7 +79,7 @@
         <!-- Image List -->
         <div class="bg-white rounded-lg shadow-sm border overflow-hidden">
           <div class="p-2 border-b bg-gray-50 flex items-center justify-between">
-            <h3 class="font-medium text-xs">Images</h3>
+            <h3 class="font-medium text-xs">{{ t('labeling.images') }}</h3>
             <span class="text-xs text-gray-400">{{ currentIndex + 1 }}/{{ images.length }}</span>
           </div>
           <div class="max-h-52 overflow-y-auto divide-y">
@@ -93,7 +93,7 @@
               </div>
               <button @click.stop="removeImage(i)" class="text-gray-400 hover:text-red-500 px-1">×</button>
             </div>
-            <div v-if="images.length === 0" class="p-3 text-center text-xs text-gray-400">No images</div>
+            <div v-if="images.length === 0" class="p-3 text-center text-xs text-gray-400">{{ t('labeling.noImages') }}</div>
           </div>
         </div>
       </div>
@@ -103,7 +103,7 @@
         <!-- Canvas Toolbar -->
         <div class="bg-white rounded-lg shadow-sm border p-2 flex items-center justify-between">
           <div class="flex items-center space-x-2">
-            <span class="text-sm font-medium">Canvas</span>
+            <span class="text-sm font-medium">{{ t('labeling.canvas') }}</span>
             <span v-if="currentImage" class="text-xs text-gray-400">{{ currentImage.name }}</span>
             <span v-if="currentImage" class="text-xs text-gray-400">
               ({{ currentImage.width }}×{{ currentImage.height }})
@@ -157,7 +157,7 @@
         <!-- Navigation -->
         <div class="flex items-center justify-between bg-white rounded-lg shadow-sm border p-2">
           <button @click="prevImage" :disabled="currentIndex <= 0"
-            class="px-3 py-1 border rounded text-sm disabled:opacity-40">← Prev</button>
+            class="px-3 py-1 border rounded text-sm disabled:opacity-40">{{ t('labeling.prev') }}</button>
           <div class="flex items-center space-x-1">
             <button v-for="(_, i) in images.slice(Math.max(0, currentIndex - 3), currentIndex + 4)" :key="i"
               @click="selectImage(i + Math.max(0, currentIndex - 3))"
@@ -168,7 +168,7 @@
             </button>
           </div>
           <button @click="nextImage" :disabled="currentIndex >= images.length - 1"
-            class="px-3 py-1 border rounded text-sm disabled:opacity-40">Next →</button>
+            class="px-3 py-1 border rounded text-sm disabled:opacity-40">{{ t('labeling.next') }}</button>
         </div>
       </div>
 
@@ -176,7 +176,7 @@
       <div class="lg:col-span-2 space-y-3">
         <!-- Classes -->
         <div class="bg-white rounded-lg shadow-sm border p-3">
-          <h3 class="font-medium text-sm mb-2">Classes</h3>
+          <h3 class="font-medium text-sm mb-2">{{ t('labeling.classes') }}</h3>
           <div class="flex space-x-1 mb-2">
             <input v-model="newClass" placeholder="Add class..." class="flex-1 border rounded px-2 py-1 text-xs"
               @keyup.enter="addClass" />
@@ -200,7 +200,7 @@
 
         <!-- Labels -->
         <div class="bg-white rounded-lg shadow-sm border p-3">
-          <h3 class="font-medium text-sm mb-2">Labels ({{ currentLabels.length }})</h3>
+          <h3 class="font-medium text-sm mb-2">{{ t('labeling.labels') }} ({{ currentLabels.length }})</h3>
           <div v-if="currentImage" class="space-y-0.5 max-h-48 overflow-y-auto">
             <div v-for="(label, i) in currentLabels" :key="i"
               @click="selectedLabelIndex = i; renderCanvas()"
@@ -216,9 +216,9 @@
               </span>
               <span class="text-gray-400 text-[10px]">{{ (label.conf * 100).toFixed(0) }}%</span>
             </div>
-            <div v-if="currentLabels.length === 0" class="text-xs text-gray-400 text-center py-2">No labels</div>
+            <div v-if="currentLabels.length === 0" class="text-xs text-gray-400 text-center py-2">{{ t('labeling.noLabels') }}</div>
           </div>
-          <div v-else class="text-xs text-gray-400 text-center py-2">Select an image</div>
+          <div v-else class="text-xs text-gray-400 text-center py-2">{{ t('labeling.selectImage') }}</div>
         </div>
 
         <!-- Actions -->
@@ -253,7 +253,9 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import http from '../api/http'
+import { useI18n } from '../i18n'
 
+const { t } = useI18n()
 const images = ref([])
 const currentIndex = ref(-1)
 const classes = ref(['board', 'hand', 'tool', 'solder', 'component'])

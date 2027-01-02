@@ -1,7 +1,7 @@
 <template>
   <div class="bg-white rounded-lg shadow-sm border overflow-hidden">
     <div class="p-4 border-b flex items-center justify-between">
-      <h3 class="font-medium">Camera Feed</h3>
+      <h3 class="font-medium">{{ t('components.cameraFeed') }}</h3>
       <div class="flex items-center space-x-2">
         <select
           v-if="cameras.length > 0"
@@ -32,7 +32,7 @@
         @load="onFrame"
         alt="Camera stream"
       />
-      <div v-else class="text-gray-400 text-sm">Stream paused</div>
+      <div v-else class="text-gray-400 text-sm">{{ t('components.streamPaused') }}</div>
       <div
         v-if="connectionError && streaming"
         class="absolute bottom-2 left-2 bg-red-600/80 text-white text-xs px-2 py-1 rounded"
@@ -46,8 +46,10 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import http from '../api/http'
+import { useI18n } from '../i18n'
 import { issueMediaTicket } from '../api/media'
 
+const { t } = useI18n()
 const cameras = ref([])
 const selectedCamera = ref('')
 const streaming = ref(true)

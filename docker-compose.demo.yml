@@ -9,6 +9,7 @@ services:
     volumes:
       - sop-demo-db:/app/data
     environment:
+      SOP_ENVIRONMENT: development
       SOP_DEMO_MODE: "true"
       SOP_CAMERA_ENABLED: "true"
       SOP_CAMERA_DEVICE: /app/samples/demo.mp4

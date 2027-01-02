@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     """Global application settings, loaded from env vars or .env file."""
 
     app_name: str = "AI SOP Monitor"
+    environment: str = "development"  # production enables fail-closed checks
     debug: bool = False
     demo_mode: bool = False
     demo_repeat_sop: bool = False
@@ -67,11 +68,15 @@ class Settings(BaseSettings):
         "lstm_step_classifier.pt"
     )
     lstm_min_confidence: float = 0.5
+    lstm_dataset_max_bytes: int = 64 * 1024 * 1024
 
     # SOP definitions directory
     sop_dir: str = str(Path(__file__).parent.parent / "sop_definitions")
     bindings_path: str = str(
         Path(__file__).parent.parent / "sop_bindings.yaml"
+    )
+    state_path: str = str(
+        Path(__file__).parent.parent / "sop_state.json"
     )
 
     # Database
@@ -101,6 +106,29 @@ class Settings(BaseSettings):
     admin_recovery_password: str = ""
     password_min_length: int = 12
     media_ticket_ttl_seconds: int = 30
+    login_rate_limit_attempts: int = 5
+    login_rate_limit_window_seconds: int = 300
+    login_lockout_seconds: int = 900
+    security_headers_enabled: bool = True
+
+    # Upload and offline processing limits
+    video_analysis_max_bytes: int = 512 * 1024 * 1024
+    labeling_max_image_bytes: int = 20 * 1024 * 1024
+    labeling_max_batch_files: int = 100
+
+    # Data retention / disk hygiene
+    retention_enabled: bool = True
+    record_retention_days: int = 90
+    screenshot_retention_days: int = 30
+    retention_max_delete_per_run: int = 5000
+    retention_check_interval_seconds: float = 3600.0
+    disk_min_free_percent: float = 10.0
+
+    # Observability
+    metrics_token: str = ""
+    log_json: bool = False
+    access_log_enabled: bool = True
+    export_max_rows: int = 100000
 
     # External event integration
     webhook_url: str = ""
@@ -151,9 +179,14 @@ class Settings(BaseSettings):
 
 settings = Settings()
 
-# Auto-generate an ephemeral key when blank or when the legacy default remains
+# Fail closed in production when no stable JWT signing key is configured.
 _DEFAULT_SECRET = "sop-monitor-secret-key-change-in-production"
 if not settings.secret_key or settings.secret_key == _DEFAULT_SECRET:
+    if settings.environment.strip().lower() in {"production", "prod"}:
+        raise RuntimeError(
+            "SOP_SECRET_KEY is required when SOP_ENVIRONMENT=production. "
+            "Generate one with: openssl rand -hex 32"
+        )
     settings.secret_key = secrets.token_hex(32)
     logger.warning(
         "JWT secret_key auto-generated for this session. "

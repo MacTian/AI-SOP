@@ -13,6 +13,7 @@ services:
       - sop-datasets:/app/datasets
       - sop-trained-models:/app/trained_models
     environment:
+      SOP_ENVIRONMENT: "${SOP_ENVIRONMENT:-production}"
       SOP_CAMERA_ENABLED: "${SOP_CAMERA_ENABLED:-true}"
       SOP_CAMERA_DEVICE: "${SOP_CAMERA_DEVICE:-0}"
       SOP_MODEL_PATH: "${SOP_MODEL_PATH:-yolo26n.pt}"
@@ -24,6 +25,7 @@ services:
       SOP_SECRET_KEY: "${SOP_SECRET_KEY:-}"
       # Persist runtime state outside the container's ephemeral filesystem.
       SOP_BINDINGS_PATH: "/app/runtime/sop_bindings.yaml"
+      SOP_STATE_PATH: "/app/runtime/sop_state.json"
       SOP_DEAD_LETTER_PATH: "/app/runtime/dead_letters.jsonl"
       SOP_MODELS_DIR: "/app/trained_models"
       # Empty by default: no implicit integration until the operator opts in.

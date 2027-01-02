@@ -6,7 +6,7 @@
 
 YOLO26 · PyTorch · FastAPI · Vue 3 · WebSocket · Docker
 
-[中文文档](README_zh.md) | [English Documentation](README.md)
+[中文文档](README_zh.md) | [English Documentation](README.md) · [中文快速开始](QUICKSTART_zh.md)
 
 [![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
@@ -490,6 +490,24 @@ steps:
 |------|------|------|
 | GET | `/health` | 摄像头数量、推理吞吐、延迟、重连和事件指标 |
 
+## 真实数据训练 LSTM
+
+Training 录制会话会保存每帧融合特征（YOLO + 手部关键点）。停止录制并完成分析后，
+可导出 `.npz` 数据集或直接使用录制数据训练（自动 80/20 分层验证集）：
+
+```bash
+curl -fsS -H "Authorization: Bearer $TOKEN" \
+  "http://127.0.0.1:8000/api/training/lstm/session-dataset?timesteps=16&stride=8" \
+  -o lstm_dataset.npz
+curl -fsS -X POST -H "Authorization: Bearer $TOKEN" \
+  -F "timesteps=16" -F "epochs=30" -F "hidden_size=128" \
+  "http://127.0.0.1:8000/api/training/lstm/train-session"
+```
+
+外部标注数据集（`X` / `y` 的 `.npz`）可上传至
+`POST /api/training/lstm/train-dataset`，格式与评估指标见
+[真实数据训练文档](docs/training/lstm-dataset.md)。
+
 ## 配置项
 
 通过环境变量或 `.env` 文件配置（前缀 `SOP_`）：
@@ -561,11 +579,30 @@ steps:
 | `SOP_EVENT_SHUTDOWN_FLUSH_SECONDS` | 5 | 优雅关闭时的队列刷新超时 |
 | `SOP_OUTBOX_POLL_INTERVAL_SECONDS` | 0.2 | 持久 Outbox 扫描间隔（秒） |
 | `SOP_DEAD_LETTER_PATH` | dead_letters.jsonl | 持久化失败事件文件 |
+| `SOP_ENVIRONMENT` | development | 设为 `production` 时未配置 `SOP_SECRET_KEY` 将拒绝启动 |
+| `SOP_STATE_PATH` | sop_state.json | 在制 SOP 状态快照路径，重启后恢复 |
+| `SOP_LOGIN_RATE_LIMIT_ATTEMPTS` | 5 | 触发临时锁定前的登录失败次数 |
+| `SOP_LOGIN_RATE_LIMIT_WINDOW_SECONDS` | 300 | 登录失败计数窗口（秒） |
+| `SOP_LOGIN_LOCKOUT_SECONDS` | 900 | 登录锁定持续时间（秒） |
+| `SOP_VIDEO_ANALYSIS_MAX_BYTES` | 536870912 | 离线视频上传大小上限 |
+| `SOP_LABELING_MAX_IMAGE_BYTES` | 20971520 | 标注图片上传大小上限 |
+| `SOP_LABELING_MAX_BATCH_FILES` | 100 | 单次批量标注文件数上限 |
+| `SOP_RETENTION_ENABLED` | true | 是否启用过期记录/截图定时清理 |
+| `SOP_RECORD_RETENTION_DAYS` | 90 | 操作记录保留天数 |
+| `SOP_SCREENSHOT_RETENTION_DAYS` | 30 | 孤立截图保留天数 |
+| `SOP_RETENTION_MAX_DELETE_PER_RUN` | 5000 | 单次清理最大删除量 |
+| `SOP_RETENTION_CHECK_INTERVAL_SECONDS` | 3600 | 清理任务执行间隔（秒） |
+| `SOP_DISK_MIN_FREE_PERCENT` | 10 | `/health` 磁盘余量告警阈值 |
+| `SOP_METRICS_TOKEN` | "" | 保护 `GET /metrics` 的可选 Bearer token |
+| `SOP_LOG_JSON` | false | 输出 JSON 结构化访问日志 |
+| `SOP_ACCESS_LOG_ENABLED` | true | 每个 HTTP 请求输出一行带 `X-Request-ID` 的日志 |
+| `SOP_EXPORT_MAX_ROWS` | 100000 | CSV 导出最大行数 |
 
 ## 测试
 
 ```bash
 python3 -m pytest -q
+cd frontend && npm test
 ```
 
 后端测试覆盖 SOP schema、状态机（含命中帧确认、严格顺序、超时流转）、
@@ -763,7 +800,7 @@ outbox_events、audit_events 以及追加式审计触发器。SQLite 试点模�
 唯一 Alembic head。
 
 已有 SQLite 试点数据迁移到 PostgreSQL，请按
-[SQLite → PostgreSQL 迁移指南](docs/deployment/postgres-migration.md) 操作。
+[SQLite → PostgreSQL 迁移指南](docs/deployment/postgres-migration.md) 操作；备份与恢复见[备份恢复手册](docs/deployment/backup-restore.md)。
 
 ## 默认账户
 

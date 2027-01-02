@@ -61,6 +61,69 @@ async def get_sop(sop_id: str):
         raise HTTPException(status_code=404, detail=f"SOP '{sop_id}' not found")
 
 
+@router.get("/{sop_id}/history")
+async def list_sop_history(sop_id: str):
+    """List archived versions for an SOP."""
+    try:
+        validate_sop_id(sop_id)
+        return {"history": manager.list_history(sop_id)}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/{sop_id}/history/{history_id}")
+async def get_sop_history(sop_id: str, history_id: str):
+    """Get one archived SOP version."""
+    try:
+        definition = manager.load_history(sop_id, history_id)
+        return definition.model_dump()
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="History version not found")
+
+
+@router.post("/{sop_id}/history/{history_id}/restore")
+async def restore_sop_history(
+    sop_id: str,
+    history_id: str,
+    request: Request,
+    current_user: User = Depends(enforce_access),
+    db: Session = Depends(get_db),
+):
+    """Restore an archived SOP version and archive the current one."""
+    validate_sop_id(sop_id)
+    try:
+        restored = manager.load_history(sop_id, history_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="History version not found")
+    try:
+        before = manager.load(sop_id).model_dump()
+    except (FileNotFoundError, ValueError):
+        before = None
+    manager.restore(sop_id, history_id)
+    record_audit(
+        db,
+        actor=current_user.username,
+        action="sop.restore",
+        target=sop_id,
+        before=before,
+        after=restored.model_dump(),
+        detail={"history_id": history_id},
+        request=request,
+    )
+    db.commit()
+    if _on_change_callback:
+        _on_change_callback()
+    return {
+        "status": "restored",
+        "sop_id": sop_id,
+        "version": restored.version,
+    }
+
+
 @router.post("/")
 async def create_sop(
     req: SopCreateRequest,

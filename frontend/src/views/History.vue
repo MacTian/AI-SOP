@@ -1,23 +1,23 @@
 <template>
   <div class="space-y-6">
     <div class="flex items-center justify-between">
-      <h2 class="text-xl font-semibold">Operation History</h2>
+      <h2 class="text-xl font-semibold">{{ t('history.title') }}</h2>
       <div class="flex items-center space-x-3">
         <select v-model="selectedSop" class="text-sm border rounded px-2 py-1">
-          <option value="">All SOPs</option>
+          <option value="">{{ t('history.allSops') }}</option>
           <option v-for="sop in store.sopList" :key="sop.sop_id" :value="sop.sop_id">
             {{ sop.name }}
           </option>
         </select>
         <label class="flex items-center space-x-1 text-sm text-gray-600">
           <input type="checkbox" v-model="autoRefresh" class="rounded" />
-          <span>Auto-refresh</span>
+          <span>{{ t('history.autoRefresh') }}</span>
         </label>
         <button @click="fetchRecords" class="text-sm text-blue-600 hover:underline">
-          Refresh
+          {{ t('history.refresh') }}
         </button>
         <button @click="exportCsv" class="text-sm text-green-600 hover:underline">
-          Export CSV
+          {{ t('history.export') }}
         </button>
       </div>
     </div>
@@ -27,14 +27,16 @@
       role="alert"
       class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
     >
-      Could not load operation records: {{ fetchError }}
+      {{ t('history.loadError') }} {{ fetchError }}
     </div>
 
     <div class="bg-white rounded-lg shadow-sm border">
       <div class="p-4 border-b">
         <h3 class="font-medium">
-          Records
-          <span class="text-gray-400 font-normal text-sm">({{ records.length }})</span>
+          {{ t('history.records') }}
+          <span class="text-gray-400 font-normal text-sm">
+            ({{ records.length ? offset + 1 : 0 }}–{{ offset + records.length }} of {{ total }})
+          </span>
         </h3>
       </div>
 
@@ -42,12 +44,12 @@
         <table class="w-full text-sm">
           <thead class="bg-gray-50">
             <tr>
-              <th class="px-4 py-2 text-left font-medium text-gray-600">Time</th>
-              <th class="px-4 py-2 text-left font-medium text-gray-600">SOP</th>
-              <th class="px-4 py-2 text-left font-medium text-gray-600">Step</th>
-              <th class="px-4 py-2 text-left font-medium text-gray-600">Status</th>
-              <th class="px-4 py-2 text-left font-medium text-gray-600">Confidence</th>
-              <th class="px-4 py-2 text-left font-medium text-gray-600">Screenshot</th>
+              <th class="px-4 py-2 text-left font-medium text-gray-600">{{ t('history.time') }}</th>
+              <th class="px-4 py-2 text-left font-medium text-gray-600">{{ t('history.sop') }}</th>
+              <th class="px-4 py-2 text-left font-medium text-gray-600">{{ t('history.step') }}</th>
+              <th class="px-4 py-2 text-left font-medium text-gray-600">{{ t('history.status') }}</th>
+              <th class="px-4 py-2 text-left font-medium text-gray-600">{{ t('history.confidence') }}</th>
+              <th class="px-4 py-2 text-left font-medium text-gray-600">{{ t('history.screenshot') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y">
@@ -70,18 +72,38 @@
                   @click="previewScreenshot(r.screenshot_path)"
                   class="text-blue-600 hover:underline text-xs"
                 >
-                  View
+                  {{ t('history.view') }}
                 </button>
                 <span v-else class="text-gray-300 text-xs">-</span>
               </td>
             </tr>
             <tr v-if="records.length === 0 && !fetchError">
               <td colspan="6" class="px-4 py-8 text-center text-gray-400">
-                No records yet.
+                {{ t('history.empty') }}
               </td>
             </tr>
           </tbody>
         </table>
+      </div>
+
+      <div class="flex items-center justify-between border-t px-4 py-3 text-sm">
+        <button
+          type="button"
+          class="rounded border px-3 py-1 disabled:cursor-not-allowed disabled:opacity-40"
+          :disabled="offset === 0"
+          @click="changePage(-1)"
+        >
+          {{ t('history.previous') }}
+        </button>
+        <span class="text-xs text-gray-500">{{ t('history.pageSize') }} {{ limit }}</span>
+        <button
+          type="button"
+          class="rounded border px-3 py-1 disabled:cursor-not-allowed disabled:opacity-40"
+          :disabled="offset + records.length >= total"
+          @click="changePage(1)"
+        >
+          {{ t('history.next') }}
+        </button>
       </div>
     </div>
 
@@ -108,9 +130,14 @@
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 import http from '../api/http'
 import { useMonitorStore } from '../stores/monitor'
+import { useI18n } from '../i18n'
 
 const store = useMonitorStore()
+const { t } = useI18n()
 const records = ref([])
+const total = ref(0)
+const offset = ref(0)
+const limit = 100
 const selectedSop = ref('')
 const autoRefresh = ref(true)
 const previewUrl = ref(null)
@@ -119,14 +146,27 @@ let refreshTimer = null
 
 async function fetchRecords() {
   try {
-    const params = { limit: 200 }
+    const params = { limit, offset: offset.value }
     if (selectedSop.value) params.sop_id = selectedSop.value
     const { data } = await http.get('/api/monitor/records', { params })
     records.value = data.records || []
+    total.value = data.total ?? records.value.length
+    // If retention removed rows while viewing a later page, fall back.
+    if (records.value.length === 0 && offset.value > 0 && total.value > 0) {
+      offset.value = Math.max(0, Math.floor((total.value - 1) / limit) * limit)
+      return fetchRecords()
+    }
     fetchError.value = ''
   } catch (error) {
     fetchError.value = error.response?.data?.detail || error.message
   }
+}
+
+function changePage(direction) {
+  const next = offset.value + direction * limit
+  if (next < 0) return
+  offset.value = next
+  fetchRecords()
 }
 
 function startAutoRefresh() {
@@ -202,7 +242,10 @@ async function exportCsv() {
   }
 }
 
-watch(selectedSop, fetchRecords)
+watch(selectedSop, () => {
+  offset.value = 0
+  fetchRecords()
+})
 watch(autoRefresh, (val) => val ? startAutoRefresh() : stopAutoRefresh())
 
 onMounted(() => {

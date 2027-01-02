@@ -5,6 +5,7 @@ __pycache__/
 *.db
 *.sqlite3
 sop_bindings.yaml
+sop_state.json
 dead_letters.jsonl
 bridge/config.yaml
 

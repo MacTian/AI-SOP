@@ -1,7 +1,7 @@
 <template>
   <div class="bg-white rounded-lg shadow-sm border">
     <div class="p-4 border-b flex items-center justify-between">
-      <h3 class="font-medium">Step Editor</h3>
+      <h3 class="font-medium">{{ t('components.stepEditor') }}</h3>
       <button
         @click="$emit('save')"
         class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm"
@@ -39,12 +39,12 @@
                 @keyup.enter="saveEdit(step.step_id)"
                 @keyup.escape="cancelEdit"
               />
-              <button @click="saveEdit(step.step_id)" class="text-green-600 text-sm">Save</button>
-              <button @click="cancelEdit" class="text-gray-400 text-sm">Cancel</button>
+              <button @click="saveEdit(step.step_id)" class="text-green-600 text-sm">{{ t('common.save') }}</button>
+              <button @click="cancelEdit" class="text-gray-400 text-sm">{{ t('common.cancel') }}</button>
             </div>
             <div v-else class="flex items-center space-x-2">
               <span class="font-medium text-sm">{{ step.name }}</span>
-              <button @click="startEdit(step)" class="text-gray-400 hover:text-blue-600 text-xs">Edit</button>
+              <button @click="startEdit(step)" class="text-gray-400 hover:text-blue-600 text-xs">{{ t('components.edit') }}</button>
             </div>
 
             <!-- Description -->
@@ -138,7 +138,9 @@
 
 <script setup>
 import { ref } from 'vue'
+import { useI18n } from '../i18n'
 
+const { t } = useI18n()
 const props = defineProps({
   steps: { type: Array, default: () => [] },
 })

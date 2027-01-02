@@ -1,7 +1,7 @@
 <template>
   <div class="bg-white rounded-lg shadow-sm border">
     <div class="p-4 border-b flex items-center justify-between">
-      <h3 class="font-medium">SOP Progress</h3>
+      <h3 class="font-medium">{{ t('components.sopProgress') }}</h3>
       <div class="flex items-center space-x-2">
         <select
           v-model="selectedSop"
@@ -45,7 +45,7 @@
               @click="stopSop(sop.sop_id, sop.camera_id)"
               class="text-xs text-gray-400 hover:text-red-600"
               title="Stop this SOP"
-            >Stop</button>
+            >{{ t('components.stop') }}</button>
           </div>
         </div>
         <!-- Progress bar -->
@@ -81,7 +81,9 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useMonitorStore } from '../stores/monitor'
+import { useI18n } from '../i18n'
 
+const { t } = useI18n()
 const store = useMonitorStore()
 const selectedSop = ref('')
 const starting = ref(false)

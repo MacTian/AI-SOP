@@ -1,7 +1,7 @@
 <template>
   <div class="bg-white rounded-lg shadow-sm border">
     <div class="p-4 border-b flex items-center justify-between">
-      <h3 class="font-medium">Alerts</h3>
+      <h3 class="font-medium">{{ t('components.alerts') }}</h3>
       <span v-if="store.alerts.length > 0" class="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full">
         {{ store.alerts.length }}
       </span>
@@ -42,7 +42,9 @@
 <script setup>
 import http from '../api/http'
 import { useMonitorStore } from '../stores/monitor'
+import { useI18n } from '../i18n'
 
+const { t } = useI18n()
 const store = useMonitorStore()
 
 function levelColor(level) {

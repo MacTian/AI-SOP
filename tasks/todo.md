@@ -1,3 +1,34 @@
+# 2026-12-24 生产化加固与体验优化记录
+
+## 已完成批次
+
+- 批次 1：异步路由去阻塞与上传限制、数据保留清理与磁盘告警、备份/恢复脚本与手册、
+  登录限流、安全响应头、生产模式 `SOP_SECRET_KEY` fail-closed。
+- 批次 2：在制 SOP 状态快照与重启恢复、操作记录分页与流式 CSV 导出（显式截断头）、
+  SOP 版本历史与回滚、Prometheus `/metrics` + `X-Request-ID` 访问日志、Admin 管理页、
+  PostgreSQL Compose override、中文 Quickstart。
+- 批次 3：真实录制特征 LSTM 训练（会话导出 NPZ + 上传 NPZ + 分层验证集/混淆矩阵）、
+  Training 页面入口、Vitest 前端测试、i18n 基础设施与主要页面中英切换、CI/文档同步。
+
+## 验证记录
+
+- 后端：`SOP_CAMERA_ENABLED=false python3 -m pytest tests/ -q` → 566 passed, 4 skipped
+  （含新增测试文件 `test_operations_hardening.py`、`test_batch2_operability.py`、
+  `test_lstm_real_data.py`）。
+- 前端：`npm test` → 4 个测试文件 8 个用例通过；`npm run build` 成功；
+  `npm audit --audit-level=moderate` → 0 vulnerabilities。
+- Compose：`docker compose config --quiet`、bridge profile、PostgreSQL override 均通过。
+- 脚本：`bash -n scripts/backup.sh scripts/restore.sh`、临时 SQLite 备份冒烟通过。
+
+## 仍未完成（硬件/产品前提）
+
+- RKNN/TensorRT 真机 FPS、数值对齐与长稳验收需要 RK3588/CUDA 设备。
+- GigE Vision/硬件触发采集需要现场相机与厂商 SDK。
+- 多站点/多租户管理仍为设计稿，需试点确认租户、拓扑与数据归属。
+- 外部 MQTT/TLS、OPC UA 安全策略需按现场网络策略配置与验证。
+
+---
+
 # Phase 5: P1 工业集成（规划中）
 
 详细计划：`docs/superpowers/plans/2026-12-03-p1-industrial-integration.md`

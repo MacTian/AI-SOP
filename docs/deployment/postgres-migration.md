@@ -57,3 +57,18 @@ affected tables before retrying. Never bypass the non-empty guard.
 Point `SOP_DATABASE_URL` back at the SQLite backup and restart. Keep the
 PostgreSQL database for investigation; do not delete the backup until the
 new deployment has been stable for an agreed period.
+
+
+## Docker Compose 快速启用 PostgreSQL
+
+仓库提供独立 override：
+
+```bash
+# .env 中设置 POSTGRES_PASSWORD
+docker compose -f docker-compose.yml -f docker-compose.postgres.yml \
+  run --rm sop-monitor python3 -m alembic upgrade head
+docker compose -f docker-compose.yml -f docker-compose.postgres.yml up --build -d
+```
+
+`SOP_DATABASE_URL` 会指向 Compose 内置的 `postgres:16` 服务，数据保存于
+`sop-postgres` 命名卷。升级前请按 [备份恢复手册](backup-restore.md) 归档。

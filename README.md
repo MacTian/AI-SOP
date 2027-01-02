@@ -578,11 +578,30 @@ Configure via environment variables or `.env` file (prefix `SOP_`):
 | `SOP_EVENT_SHUTDOWN_FLUSH_SECONDS` | 5 | Graceful shutdown flush timeout |
 | `SOP_OUTBOX_POLL_INTERVAL_SECONDS` | 0.2 | Durable integration outbox polling interval |
 | `SOP_DEAD_LETTER_PATH` | dead_letters.jsonl | Durable failed-event store |
+| `SOP_ENVIRONMENT` | development | Set `production` to fail closed when `SOP_SECRET_KEY` is unset |
+| `SOP_STATE_PATH` | sop_state.json | In-flight SOP snapshot persisted across restarts |
+| `SOP_LOGIN_RATE_LIMIT_ATTEMPTS` | 5 | Failed logins before temporary lockout |
+| `SOP_LOGIN_RATE_LIMIT_WINDOW_SECONDS` | 300 | Login failure counting window |
+| `SOP_LOGIN_LOCKOUT_SECONDS` | 900 | Login lockout duration after repeated failures |
+| `SOP_VIDEO_ANALYSIS_MAX_BYTES` | 536870912 | Maximum offline video upload size |
+| `SOP_LABELING_MAX_IMAGE_BYTES` | 20971520 | Maximum labeling image upload size |
+| `SOP_LABELING_MAX_BATCH_FILES` | 100 | Maximum files per labeling batch |
+| `SOP_RETENTION_ENABLED` | true | Enable scheduled cleanup of expired records/screenshots |
+| `SOP_RECORD_RETENTION_DAYS` | 90 | Operation record retention (days) |
+| `SOP_SCREENSHOT_RETENTION_DAYS` | 30 | Orphaned screenshot retention (days) |
+| `SOP_RETENTION_MAX_DELETE_PER_RUN` | 5000 | Upper bound per cleanup run |
+| `SOP_RETENTION_CHECK_INTERVAL_SECONDS` | 3600 | Retention worker interval |
+| `SOP_DISK_MIN_FREE_PERCENT` | 10 | Free-space warning threshold reported by `/health` |
+| `SOP_METRICS_TOKEN` | "" | Optional bearer token protecting `GET /metrics` |
+| `SOP_LOG_JSON` | false | Emit structured JSON access logs |
+| `SOP_ACCESS_LOG_ENABLED` | true | Log one line per HTTP request with `X-Request-ID` |
+| `SOP_EXPORT_MAX_ROWS` | 100000 | Maximum rows returned by CSV export |
 
 ## Testing
 
 ```bash
 python3 -m pytest -q
+cd frontend && npm test
 ```
 
 The backend test suite covers SOP schema, state machine (hit-frame
@@ -614,6 +633,26 @@ also work in `SOP_CAMERA_DEVICES`, e.g. `0,hikvision://user:pass@host/1/sub`.
 
 Hikrobot models vary by firmware; the default path is Hikvision-compatible
 and should be verified against the actual camera before deployment.
+
+## Recorded LSTM Training
+
+Training sessions capture the fused YOLO + hand feature vector per frame. After
+recording and analyzing a session you can export it as `.npz` or train the
+temporal LSTM directly with a held-out validation split:
+
+```bash
+curl -fsS -H "Authorization: Bearer $TOKEN" \
+  "http://127.0.0.1:8000/api/training/lstm/session-dataset?timesteps=16&stride=8" \
+  -o lstm_dataset.npz
+curl -fsS -X POST -H "Authorization: Bearer $TOKEN" \
+  -F "timesteps=16" -F "epochs=30" -F "hidden_size=128" \
+  "http://127.0.0.1:8000/api/training/lstm/train-session"
+```
+
+External labeled datasets (`.npz` with `X`/`y`) can be uploaded to
+`POST /api/training/lstm/train-dataset`; see
+[Real-Data LSTM Training](docs/training/lstm-dataset.md) for the format,
+validation split, and returned metrics.
 
 ## Runtime Metrics and Benchmark
 
@@ -809,7 +848,7 @@ single current head.
 Multi-worker or multi-instance deployments must set a stable
 `SOP_SECRET_KEY`; otherwise each process generates its own key and tokens are
 rejected across workers. For an existing SQLite pilot, follow the
-[SQLite → PostgreSQL migration guide](docs/deployment/postgres-migration.md).
+[SQLite → PostgreSQL migration guide](docs/deployment/postgres-migration.md). See [Backup and Restore](docs/deployment/backup-restore.md) for database and runtime file backups, restore drills, and retention settings.
 
 ## Default Account
 

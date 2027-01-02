@@ -9,7 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from backend.models.database import get_db
+from backend.config import settings
+from backend.models.database import SessionLocal, get_db
 from backend.models.record import OperationRecord
 from backend.api.auth import enforce_access
 
@@ -173,69 +174,123 @@ async def acknowledge_alert(alert_id: str):
     return {"status": "acknowledged", "alert_id": alert_id}
 
 
-@router.get("/records")
-async def get_records(
-    limit: int = Query(default=100, le=1000),
-    sop_id: str | None = None,
-    db: Session = Depends(get_db),
-):
-    """Query operation records from database."""
-    query = db.query(OperationRecord).order_by(OperationRecord.timestamp.desc())
+def _record_query(db: Session, sop_id: str | None, status: str | None):
+    query = db.query(OperationRecord)
     if sop_id:
         query = query.filter(OperationRecord.sop_id == sop_id)
-    records = query.limit(limit).all()
+    if status:
+        query = query.filter(OperationRecord.status == status)
+    return query
+
+
+def _record_dict(r: OperationRecord) -> dict:
     return {
-        "records": [
-            {
-                "id": r.id,
-                "camera_id": r.camera_id,
-                "sop_id": r.sop_id,
-                "step_id": r.step_id,
-                "step_name": r.step_name,
-                "status": r.status,
-                "confidence": r.confidence,
-                "details": r.details,
-                "screenshot_path": r.screenshot_path,
-                "timestamp": r.timestamp.isoformat() if r.timestamp else None,
-            }
-            for r in records
-        ]
+        "id": r.id,
+        "camera_id": r.camera_id,
+        "sop_id": r.sop_id,
+        "step_id": r.step_id,
+        "step_name": r.step_name,
+        "status": r.status,
+        "confidence": r.confidence,
+        "details": r.details,
+        "screenshot_path": r.screenshot_path,
+        "timestamp": r.timestamp.isoformat() if r.timestamp else None,
+    }
+
+
+@router.get("/records")
+async def get_records(
+    limit: int = Query(default=100, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+    sop_id: str | None = None,
+    status: str | None = None,
+    db: Session = Depends(get_db),
+):
+    """Query operation records with offset pagination."""
+    query = _record_query(db, sop_id, status)
+    total = query.count()
+    records = (
+        query.order_by(
+            OperationRecord.timestamp.desc(),
+            OperationRecord.id.desc(),
+        )
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+    return {
+        "records": [_record_dict(r) for r in records],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "has_more": offset + len(records) < total,
     }
 
 
 @router.get("/records/export")
-async def export_records(
+def export_records(
     sop_id: str | None = None,
+    status: str | None = None,
+    limit: int = Query(default=10000, ge=1),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
-    """Export operation records as CSV download."""
-    query = db.query(OperationRecord).order_by(OperationRecord.timestamp.desc())
-    if sop_id:
-        query = query.filter(OperationRecord.sop_id == sop_id)
-    records = query.limit(10000).all()
+    """Stream operation records as CSV with explicit truncation metadata."""
+    effective_limit = max(1, min(int(limit), int(settings.export_max_rows)))
+    total = _record_query(db, sop_id, status).count()
+    truncated = offset + effective_limit < total
 
-    output = io.StringIO()
-    writer = csv.writer(output)
-    writer.writerow(["ID", "Camera ID", "SOP ID", "Step ID", "Step Name", "Status", "Confidence", "Details", "Timestamp"])
-    for r in records:
-        writer.writerow([
-            r.id,
-            r.camera_id,
-            r.sop_id,
-            r.step_id,
-            r.step_name,
-            r.status,
-            f"{r.confidence:.3f}",
-            r.details or "",
-            r.timestamp.isoformat() if r.timestamp else "",
-        ])
+    def generate_csv():
+        session = SessionLocal()
+        try:
+            query = _record_query(session, sop_id, status).order_by(
+                OperationRecord.timestamp.desc(),
+                OperationRecord.id.desc(),
+            )
+            buffer = io.StringIO()
+            writer = csv.writer(buffer)
+            writer.writerow([
+                "ID", "Camera ID", "SOP ID", "Step ID", "Step Name",
+                "Status", "Confidence", "Details", "Timestamp",
+            ])
+            count = 0
+            for r in query.yield_per(500):
+                if count >= offset:
+                    writer.writerow([
+                        r.id,
+                        r.camera_id,
+                        r.sop_id,
+                        r.step_id,
+                        r.step_name,
+                        r.status,
+                        f"{r.confidence:.3f}",
+                        r.details or "",
+                        r.timestamp.isoformat() if r.timestamp else "",
+                    ])
+                    if count - offset + 1 >= effective_limit:
+                        count += 1
+                        break
+                count += 1
+                if buffer.tell() >= 256 * 1024:
+                    yield buffer.getvalue()
+                    buffer.seek(0)
+                    buffer.truncate(0)
+            if buffer.tell() > 0:
+                yield buffer.getvalue()
+        finally:
+            session.close()
 
-    output.seek(0)
     filename = f"records_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
     return StreamingResponse(
-        iter([output.getvalue()]),
+        generate_csv(),
         media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Export-Total": str(total),
+            "X-Export-Limit": str(effective_limit),
+            "X-Export-Offset": str(offset),
+            "X-Export-Truncated": "true" if truncated else "false",
+        },
     )
 
 

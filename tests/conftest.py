@@ -35,6 +35,7 @@ from backend.config import settings  # noqa: E402
 settings.sop_dir = str(_TEST_STATE / "sop_definitions")
 settings.bindings_path = str(_TEST_STATE / "sop_bindings.yaml")
 settings.dead_letter_path = str(_TEST_STATE / "dead_letters.jsonl")
+settings.state_path = str(_TEST_STATE / "sop_state.json")
 # The real worker ticks immediately on startup; keep its periodic wakeup out
 # of test cleanup unless a test drives tick_once explicitly.
 settings.outbox_poll_interval_seconds = 300.0

@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Persist non-terminal SOP runtime progress to `SOP_STATE_PATH` atomically and
+  restore matching instances on startup (definition hash and camera checked).
+- Retain operation records and orphaned screenshots with scheduled cleanup,
+  admin maintenance endpoints, disk-space reporting in `/health`, and backup /
+  restore scripts plus a deployment runbook.
+- Add SOP version history: saves and deletes archive the previous YAML, with
+  list/detail/restore API endpoints and audit logging.
+- Add Prometheus `/metrics` (optional `SOP_METRICS_TOKEN`), structured access
+  logging with `X-Request-ID`, and optional JSON log output.
+- Add an admin UI covering users, audit chain verification, alert rules,
+  bindings, integration ACKs/dead letters, and storage maintenance; add
+  pagination to operation history.
+- Add recorded-data LSTM training: training sessions now capture fused
+  features, sessions can be exported as `.npz`, and two endpoints train on
+  recorded sessions or uploaded NPZ datasets with stratified validation
+  accuracy, loss, and confusion matrix.
+- Add Vitest component/store tests, a Chinese quick start, bilingual app shell
+  and admin/history/login labels, and a PostgreSQL Compose override.
+- Add `scripts/make_lstm_dataset.py` and `docs/training/lstm-dataset.md`.
+
+### Changed
+
+- Move offline video analysis, labeling inference, and LSTM training off the
+  event loop; enforce upload size/count limits before reading or decoding.
+- Fail closed when `SOP_ENVIRONMENT=production` and `SOP_SECRET_KEY` is unset.
+- Add security headers (CSP, X-Content-Type-Options, X-Frame-Options,
+  Referrer-Policy) and login failure rate limiting with temporary lockout.
+- Clarify that `docs/plugin-sdk.md` documents internal extension points rather
+  than a dynamic plugin loader; document the discrepancy in existing docs.
+- CI now runs `pip check`, frontend tests, and PostgreSQL Compose config
+  validation; Release runs frontend tests as well.
+
 ## 0.3.2 - 2026-12-20
 
 ### Fixed

@@ -36,6 +36,16 @@
 - 后续待办：维护者确认是否开启 GitHub Discussions；发布 2–3 个
   `good first issue` 引导首个外部 PR；下一版本按发版检查清单发布。
 
+## 2026-12-24 复核
+
+| 指标 | 当前值 | 口径 |
+|---|---:|---|
+| Star | 36 | GitHub 仓库公开计数 |
+| Fork | 16 | GitHub 仓库公开计数 |
+| Open Issue | 0 | 公开 Issue 计数 |
+| 正式 Release | 3（v0.3.0 / v0.3.1 / v0.3.2） | GitHub Release |
+| 默认分支 CI | 通过 | GitHub Actions 最近一次 main 运行 |
+
 ## 2026-12-16 基线
 
 | 指标 | 基线值 | 口径 |

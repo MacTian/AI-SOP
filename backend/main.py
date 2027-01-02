@@ -14,8 +14,12 @@ from sqlalchemy import func
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from backend.config import settings
+from backend.maintenance import disk_usage_report, run_retention
+from backend.security_headers import SecurityHeadersMiddleware
+from backend.request_logging import RequestLoggingMiddleware
 from backend.version import __version__
 from backend.camera.capture import CameraCapture
 from backend.camera.multi_camera import MultiCameraManager
@@ -28,6 +32,7 @@ from backend.extractor.event import SopEvent
 from backend.sop.state_machine import StateMachineEngine, StepStatus
 from backend.sop.sop_manager import SopManager
 from backend.sop.bindings import BindingManager
+from backend.sop.state_store import SopStateStore
 from backend.alert.manager import AlertManager
 from backend.alert.store import AlertStore
 from backend.training.session import TrainingSession
@@ -82,6 +87,8 @@ from backend.api.bindings import router as bindings_router
 from backend.api import bindings as bindings_api
 from backend.api.integrations import router as integrations_router
 from backend.api import integrations as integrations_api
+from backend.api.maintenance import router as maintenance_router
+from backend.observability.api import router as observability_router
 from backend.api import yolo_training as yolo_training_api
 
 logging.basicConfig(level=logging.INFO)
@@ -105,6 +112,7 @@ _loop: asyncio.AbstractEventLoop | None = None
 # Background supervisors (kept as module attributes so tests can inspect them)
 _heartbeat_task: asyncio.Task | None = None
 _timeout_task: asyncio.Task | None = None
+_retention_task: asyncio.Task | None = None
 
 
 def _load_sop_rules(sop_mgr: SopManager, rules: RuleEngine):
@@ -426,6 +434,18 @@ async def timeout_loop(interval: float):
             logger.exception("Timeout sweep failed")
 
 
+async def retention_loop(interval: float):
+    """Periodically delete expired records and orphaned screenshots."""
+    while True:
+        try:
+            await run_in_threadpool(run_retention, SessionLocal)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Retention cleanup failed")
+        await asyncio.sleep(max(1.0, float(interval)))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup and shutdown lifecycle."""
@@ -433,7 +453,7 @@ async def lifespan(app: FastAPI):
     global multi_camera, state_machine
     global alert_manager, rule_engine, event_dispatcher, dead_letter_store
     global outbox_worker
-    global _loop, _heartbeat_task, _timeout_task
+    global _loop, _heartbeat_task, _timeout_task, _retention_task
 
     logger.info("Starting AI SOP Monitor...")
 
@@ -451,6 +471,8 @@ async def lifespan(app: FastAPI):
     model_manager.set_current_detector(detector)
     yolo_training_api.set_model_manager(model_manager)
     state_machine = StateMachineEngine(strict_order=settings.strict_order)
+    sop_state_store = SopStateStore(settings.state_path)
+    state_machine.set_on_change(sop_state_store.save)
     alert_manager = AlertManager(store=AlertStore(SessionLocal))
     rule_engine = RuleEngine()
     dead_letter_store = DeadLetterStore(settings.dead_letter_path)
@@ -584,10 +606,6 @@ async def lifespan(app: FastAPI):
 
     def on_detection(camera_id, result):
         """Process each detection through the full pipeline."""
-        # Record frame if training
-        if training_session.is_recording:
-            training_session.record_frame(result)
-
         # Hand gesture recognition
         gesture_results = []
         hand_features = np.zeros(
@@ -605,9 +623,13 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             logger.debug(f"Gesture classification error: {e}")
 
+        fused_features = fuse_features(result, hand_features)
+        # Record frame + fused features if training session is active
+        if training_session.is_recording:
+            training_session.record_frame(result, features=fused_features)
         temporal_prediction = temporal_runtime.update(
             camera_id,
-            fuse_features(result, hand_features),
+            fused_features,
         )
         monitor_api.update_temporal_prediction(camera_id, {
             "camera_id": camera_id,
@@ -808,12 +830,24 @@ async def lifespan(app: FastAPI):
             logger.warning("Camera not available - running in API-only mode")
             active_camera_ids = []
 
+    restore_result = state_machine.restore(
+        sop_state_store.load(),
+        _sop_cache,
+        allowed_cameras=set(active_camera_ids),
+    )
+    if restore_result["restored"]:
+        logger.info(
+            "Restored %s in-flight SOP instance(s); skipped %s",
+            restore_result["restored"],
+            restore_result["skipped"],
+        )
     sync_sop_instances(
         state_machine,
         _sop_cache,
         active_camera_ids,
         bindings=binding_manager.list_bindings(),
     )
+    sop_state_store.save(state_machine)
     gesture_runtime.retain_cameras(set(active_camera_ids))
 
     # Start heartbeat + timeout supervision background tasks
@@ -823,18 +857,28 @@ async def lifespan(app: FastAPI):
     _timeout_task = asyncio.create_task(
         timeout_loop(settings.timeout_check_interval)
     )
+    _retention_task = asyncio.create_task(
+        retention_loop(settings.retention_check_interval_seconds)
+    )
 
     yield
 
     # Shutdown
     logger.info("Shutting down AI SOP Monitor...")
-    tasks = [t for t in (_heartbeat_task, _timeout_task) if t is not None]
+    if state_machine is not None:
+        sop_state_store.save(state_machine)
+    tasks = [
+        t
+        for t in (_heartbeat_task, _timeout_task, _retention_task)
+        if t is not None
+    ]
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
     await stop_broadcast_worker()
     _heartbeat_task = None
     _timeout_task = None
+    _retention_task = None
     if outbox_worker is not None:
         outbox_worker.stop(timeout=settings.event_shutdown_flush_seconds)
     if multi_camera:
@@ -866,6 +910,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+if settings.security_headers_enabled:
+    app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RequestLoggingMiddleware)
 
 # Register routers
 app.include_router(auth_router)
@@ -883,6 +930,8 @@ app.include_router(labeling_router)
 app.include_router(yolo_training_router)
 app.include_router(bindings_router)
 app.include_router(integrations_router)
+app.include_router(maintenance_router)
+app.include_router(observability_router)
 
 
 # Static frontend directory, populated by `npm run build`.
@@ -984,6 +1033,7 @@ async def health():
             if dead_letter_store is not None
             else {"count": 0}
         ),
+        "storage": disk_usage_report(),
     }
 
 

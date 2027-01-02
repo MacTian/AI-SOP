@@ -28,19 +28,26 @@
               :class="wsConnected ? 'bg-green-500' : 'bg-red-500'"
             ></span>
             <span class="text-xs text-gray-500">
-              {{ wsConnected ? 'Connected' : 'Disconnected' }}
+              {{ wsConnected ? t('nav.connected') : t('nav.disconnected') }}
             </span>
             <span class="text-sm text-gray-600">{{ auth.user?.username }}</span>
+            <button
+              type="button"
+              class="text-xs text-gray-500 hover:text-blue-600"
+              @click="toggleLocale"
+            >
+              {{ t('nav.language') }}
+            </button>
             <button @click="handleLogout"
               class="text-sm text-gray-500 hover:text-red-600">
-              Logout
+              {{ t('nav.logout') }}
             </button>
           </div>
           <button
             type="button"
             class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 lg:hidden"
             :aria-expanded="mobileMenuOpen"
-            aria-label="Toggle navigation"
+            :aria-label="t('nav.toggle')"
             @click="mobileMenuOpen = !mobileMenuOpen"
           >
             <span class="flex w-5 flex-col gap-1">
@@ -72,14 +79,19 @@
                 :class="wsConnected ? 'bg-green-500' : 'bg-red-500'"
               ></span>
               <span class="text-xs text-gray-500">
-                {{ wsConnected ? 'Connected' : 'Disconnected' }}
+                {{ wsConnected ? t('nav.connected') : t('nav.disconnected') }}
               </span>
               <span class="truncate text-sm text-gray-600">{{ auth.user?.username }}</span>
             </div>
-            <button @click="handleLogout"
-              class="shrink-0 text-sm text-gray-500 hover:text-red-600">
-              Logout
-            </button>
+            <div class="flex shrink-0 items-center gap-3">
+              <button type="button" class="text-xs text-gray-500" @click="toggleLocale">
+                {{ t('nav.language') }}
+              </button>
+              <button @click="handleLogout"
+                class="shrink-0 text-sm text-gray-500 hover:text-red-600">
+                {{ t('nav.logout') }}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -102,23 +114,31 @@ import { useMonitorStore } from './stores/monitor'
 import { useAuthStore } from './stores/auth'
 import AlertToast from './components/AlertToast.vue'
 import { useWebSocket } from './composables/useWebSocket'
+import { useI18n } from './i18n'
 
 const router = useRouter()
 const route = useRoute()
 const store = useMonitorStore()
 const auth = useAuthStore()
+const { t, toggleLocale } = useI18n()
 const wsConnected = computed(() => store.wsConnected)
 const mobileMenuOpen = ref(false)
 const { data: wsMessage, connected, reconnect, disconnect } = useWebSocket()
 
-const navLinks = [
-  { path: '/', label: 'Dashboard' },
-  { path: '/training', label: 'Training' },
-  { path: '/labeling', label: 'Labeling' },
-  { path: '/model-training', label: 'Model Training' },
-  { path: '/sop-editor', label: 'SOP Editor' },
-  { path: '/history', label: 'History' },
-]
+const navLinks = computed(() => {
+  const links = [
+    { path: '/', label: t('nav.dashboard') },
+    { path: '/training', label: t('nav.training') },
+    { path: '/labeling', label: t('nav.labeling') },
+    { path: '/model-training', label: t('nav.modelTraining') },
+    { path: '/sop-editor', label: t('nav.sopEditor') },
+    { path: '/history', label: t('nav.history') },
+  ]
+  if (auth.isAdmin) {
+    links.push({ path: '/admin', label: t('nav.admin') })
+  }
+  return links
+})
 
 onMounted(() => {
   window.addEventListener('auth-expired', handleAuthExpired)

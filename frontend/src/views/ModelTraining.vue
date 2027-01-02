@@ -1,13 +1,13 @@
 <template>
   <div class="space-y-6">
-    <h2 class="text-xl font-semibold">YOLO Model Training</h2>
+    <h2 class="text-xl font-semibold">{{ t('modelTraining.title') }}</h2>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Config Panel -->
       <div class="lg:col-span-1 space-y-4">
         <!-- Training Config -->
         <div class="bg-white rounded-lg shadow-sm border p-4">
-          <h3 class="font-medium mb-3">Training Configuration</h3>
+          <h3 class="font-medium mb-3">{{ t('modelTraining.config') }}</h3>
           <div class="space-y-3">
             <div>
               <label class="block text-sm text-gray-600 mb-1">Model</label>
@@ -67,7 +67,7 @@
 
         <!-- Dataset Config -->
         <div class="bg-white rounded-lg shadow-sm border p-4">
-          <h3 class="font-medium mb-3">Dataset</h3>
+          <h3 class="font-medium mb-3">{{ t('modelTraining.dataset') }}</h3>
           <div class="space-y-3">
             <div>
               <label class="block text-sm text-gray-600 mb-1">Dataset Name</label>
@@ -85,7 +85,7 @@
 
             <!-- Upload dataset zip -->
             <div>
-              <label class="block text-sm text-gray-600 mb-1">Upload Dataset (ZIP)</label>
+              <label class="block text-sm text-gray-600 mb-1">{{ t('modelTraining.upload') }}</label>
               <input
                 ref="datasetInput"
                 type="file"
@@ -111,14 +111,14 @@
             :disabled="isTraining || !datasetUploaded"
             class="w-full px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50 text-sm font-medium"
           >
-            {{ isTraining ? 'Training...' : 'Start Training' }}
+            {{ isTraining ? 'Training...' : t('modelTraining.start') }}
           </button>
           <button
             @click="stopTraining"
             :disabled="!isTraining"
             class="w-full px-4 py-2 border border-red-300 text-red-600 rounded-md hover:bg-red-50 disabled:opacity-50 text-sm"
           >
-            Stop Training
+            {{ t('modelTraining.stop') }}
           </button>
         </div>
       </div>
@@ -128,7 +128,7 @@
         <!-- Status Card -->
         <div class="bg-white rounded-lg shadow-sm border p-4">
           <div class="flex items-center justify-between mb-4">
-            <h3 class="font-medium">Training Progress</h3>
+            <h3 class="font-medium">{{ t('modelTraining.progress') }}</h3>
             <span
               class="px-2 py-0.5 rounded-full text-xs font-medium"
               :class="statusClass"
@@ -175,7 +175,7 @@
 
         <!-- Training Chart -->
         <div class="bg-white rounded-lg shadow-sm border p-4">
-          <h3 class="font-medium mb-3">Training Metrics</h3>
+          <h3 class="font-medium mb-3">{{ t('modelTraining.metrics') }}</h3>
           <div class="h-64">
             <canvas ref="chartCanvas"></canvas>
           </div>
@@ -184,7 +184,7 @@
         <!-- Training Log -->
         <div class="bg-white rounded-lg shadow-sm border p-4">
           <div class="flex items-center justify-between mb-3">
-            <h3 class="font-medium">Training Log</h3>
+            <h3 class="font-medium">{{ t('modelTraining.log') }}</h3>
             <span v-if="logs.length > 0" class="text-xs text-gray-400">{{ logs.length }} lines</span>
           </div>
           <!-- Warnings / Hints -->
@@ -210,7 +210,7 @@
 
         <!-- Results (after training) -->
         <div v-if="trainingResult" class="bg-white rounded-lg shadow-sm border p-4">
-          <h3 class="font-medium mb-3">Training Results</h3>
+          <h3 class="font-medium mb-3">{{ t('modelTraining.results') }}</h3>
           <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4">
             <div class="bg-green-50 rounded-lg p-3">
               <p class="text-xs text-green-600">Final mAP50</p>
@@ -229,11 +229,11 @@
             <button
               @click="downloadModel"
               class="px-4 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700"
-            >Download Model</button>
+            >{{ t('modelTraining.download') }}</button>
             <button
               @click="useModel"
               class="px-4 py-2 border border-blue-300 text-blue-600 rounded text-sm hover:bg-blue-50"
-            >Use as Active Model</button>
+            >{{ t('modelTraining.activate') }}</button>
           </div>
         </div>
       </div>
@@ -244,7 +244,9 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import http from '../api/http'
+import { useI18n } from '../i18n'
 
+const { t } = useI18n()
 // Config
 const config = ref({
   model: 'yolo26n.pt',

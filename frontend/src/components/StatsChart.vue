@@ -1,7 +1,7 @@
 <template>
   <div class="bg-white rounded-lg shadow-sm border">
     <div class="p-4 border-b flex items-center justify-between">
-      <h3 class="font-medium">Detection Statistics</h3>
+      <h3 class="font-medium">{{ t('components.detectionStats') }}</h3>
       <select v-model="timeRange" class="text-sm border rounded px-2 py-1">
         <option :value="15">Last 15 min</option>
         <option :value="30">Last 30 min</option>
@@ -23,19 +23,19 @@
     <div class="px-4 pb-4 grid grid-cols-4 gap-3">
       <div class="bg-gray-50 rounded-md p-3 text-center">
         <div class="text-2xl font-bold text-blue-600">{{ summary.total_events }}</div>
-        <div class="text-xs text-gray-500">Total Events</div>
+        <div class="text-xs text-gray-500">{{ t('components.totalEvents') }}</div>
       </div>
       <div class="bg-gray-50 rounded-md p-3 text-center">
         <div class="text-2xl font-bold text-green-600">{{ statusBreakdown.completed || 0 }}</div>
-        <div class="text-xs text-gray-500">Completed</div>
+        <div class="text-xs text-gray-500">{{ t('components.completed') }}</div>
       </div>
       <div class="bg-gray-50 rounded-md p-3 text-center">
         <div class="text-2xl font-bold text-yellow-600">{{ statusBreakdown.timeout || 0 }}</div>
-        <div class="text-xs text-gray-500">Timeouts</div>
+        <div class="text-xs text-gray-500">{{ t('components.timeouts') }}</div>
       </div>
       <div class="bg-gray-50 rounded-md p-3 text-center">
         <div class="text-2xl font-bold text-red-600">{{ statusBreakdown.error || 0 }}</div>
-        <div class="text-xs text-gray-500">Errors</div>
+        <div class="text-xs text-gray-500">{{ t('components.errors') }}</div>
       </div>
     </div>
   </div>
@@ -44,7 +44,9 @@
 <script setup>
 import { ref, onMounted, watch, onUnmounted, nextTick } from 'vue'
 import http from '../api/http'
+import { useI18n } from '../i18n'
 
+const { t } = useI18n()
 const props = defineProps({
   refreshKey: { type: Number, default: 0 },
 })

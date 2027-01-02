@@ -1,19 +1,19 @@
 <template>
   <div class="space-y-6">
     <div class="flex items-center justify-between">
-      <h2 class="text-xl font-semibold">SOP Editor</h2>
+      <h2 class="text-xl font-semibold">{{ t('sopEditor.title') }}</h2>
       <div class="flex space-x-2">
         <button
           @click="showTemplate = true"
           class="px-4 py-2 border border-blue-300 text-blue-700 rounded-md hover:bg-blue-50 text-sm"
         >
-          From Template
+          {{ t('sopEditor.fromTemplate') }}
         </button>
         <button
           @click="showCreate = true"
           class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm"
         >
-          + New SOP
+          {{ t('sopEditor.newSop') }}
         </button>
       </div>
     </div>
@@ -21,7 +21,7 @@
     <!-- SOP List -->
     <div class="bg-white rounded-lg shadow-sm border">
       <div class="p-4 border-b">
-        <h3 class="font-medium">SOP Definitions</h3>
+        <h3 class="font-medium">{{ t('sopEditor.definitions') }}</h3>
       </div>
       <div class="divide-y">
         <div
@@ -40,7 +40,7 @@
               @click="editSop(sop.sop_id)"
               class="px-3 py-1 text-sm border rounded-md hover:bg-gray-50"
             >
-              Edit
+              {{ t('sopEditor.edit') }}
             </button>
             <button
               @click="handleDelete(sop.sop_id)"
@@ -51,7 +51,7 @@
           </div>
         </div>
         <div v-if="store.sopList.length === 0" class="p-8 text-center text-gray-400">
-          No SOP definitions yet. Click "New SOP" to create one.
+          {{ t('sopEditor.noSops') }}
         </div>
       </div>
     </div>
@@ -107,9 +107,11 @@
 <script setup>
 import { ref, onMounted, reactive } from 'vue'
 import { useMonitorStore } from '../stores/monitor'
+import { useI18n } from '../i18n'
 import TemplateSelector from '../components/TemplateSelector.vue'
 
 const store = useMonitorStore()
+const { t } = useI18n()
 const showCreate = ref(false)
 const showTemplate = ref(false)
 const editingId = ref(null)

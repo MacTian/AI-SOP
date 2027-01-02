@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from backend.audit import record_audit
 from backend.config import settings
+from backend.login_limiter import login_limiter
 from backend.models.database import get_db
 from backend.models.user import User
 from backend.media_auth import issue_media_ticket
@@ -160,8 +161,19 @@ def login(
     db: Session = Depends(get_db),
 ):
     """Authenticate with username/password, returns JWT token."""
+    client_host = request.client.host if request.client else "unknown"
+    rate_key = f"{client_host}|{form_data.username.strip().lower()}"
+    retry_after = login_limiter.retry_after(rate_key)
+    if retry_after:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     user = db.query(User).filter(User.username == form_data.username).first()
     if not user or not _verify_password(form_data.password, user.hashed_password):
+        login_limiter.record_failure(rate_key)
         try:
             record_audit(
                 db,
@@ -183,6 +195,7 @@ def login(
             detail="Inactive user",
         )
 
+    login_limiter.reset(rate_key)
     must_change_password = bool(
         getattr(user, "must_change_password", False)
     )
@@ -323,6 +336,7 @@ _ADMIN_ONLY_PREFIXES = (
     "/api/bindings",
     "/api/integrations/dead-letters",
     "/api/audit",
+    "/api/maintenance",
 )
 
 

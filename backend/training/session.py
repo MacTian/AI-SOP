@@ -18,6 +18,7 @@ class FrameRecord:
     timestamp: float
     detections: list[dict]  # serialized Detection objects
     frame_thumbnail: np.ndarray | None = None  # small thumbnail for reference
+    features: list[float] | None = None  # fused YOLO+hand feature vector
 
 
 @dataclass
@@ -85,8 +86,13 @@ class TrainingSession:
             logger.info(f"Training stopped: {self._state.frame_count} frames recorded")
             return True
 
-    def record_frame(self, result: DetectionResult, thumbnail: np.ndarray | None = None):
-        """Record a detection result during training."""
+    def record_frame(
+        self,
+        result: DetectionResult,
+        thumbnail: np.ndarray | None = None,
+        features=None,
+    ):
+        """Record a detection result and fused feature vector during training."""
         if not self.is_recording:
             return
 
@@ -100,10 +106,17 @@ class TrainingSession:
             for d in result.detections
         ]
 
+        feature_list = None
+        if features is not None:
+            feature_list = [
+                float(value)
+                for value in np.asarray(features, dtype=np.float32).reshape(-1)
+            ]
         frame = FrameRecord(
             timestamp=time.time(),
             detections=detections,
             frame_thumbnail=thumbnail,
+            features=feature_list,
         )
 
         with self._lock:

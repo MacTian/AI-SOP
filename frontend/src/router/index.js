@@ -48,6 +48,12 @@ const routes = [
     component: () => import('../views/ModelTraining.vue'),
     meta: { requiresAuth: true },
   },
+  {
+    path: '/admin',
+    name: 'Admin',
+    component: () => import('../views/Admin.vue'),
+    meta: { requiresAuth: true },
+  },
 ]
 
 const router = createRouter({

@@ -1,7 +1,10 @@
-# Plugin SDK and Extension Points
+# Extension Points and Secondary Development Guide
 
-AI SOP Monitor is designed to be extended without forking the pipeline. This
-document defines the contracts that stable plugins can rely on.
+> **Status:** these are stable internal extension contracts, not a dynamic
+> plugin loader. AI SOP Monitor does not currently discover or load third-party
+> packages at runtime; adding a backend, sink, or camera scheme requires a code
+> change and a fork. The contracts below exist so forks can extend the pipeline
+> without rewriting capture, rule evaluation, or state management.
 
 ## 1. Detector backend
 
@@ -94,5 +97,5 @@ before the step completes.
 - New config fields use the `SOP_` prefix and safe defaults.
 - Backends must support `SOP_INFERENCE_STRICT=true`: never silently degrade
   when the user explicitly requested a backend.
-- Add tests alongside the plugin: contract, selection, failure/fallback, and
-  one real behavior test with an injected client.
+- Add tests alongside the extension: contract, selection, failure/fallback,
+  and one real behavior test with an injected client.

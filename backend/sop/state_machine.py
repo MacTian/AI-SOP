@@ -1,5 +1,6 @@
 """SOP state machine engine: tracks progress through SOP steps."""
 
+import hashlib
 import logging
 import threading
 import time
@@ -350,6 +351,111 @@ class SopInstance:
         if step_id in self._consecutive_hits:
             self._consecutive_hits[step_id] = 0
 
+    @staticmethod
+    def definition_hash(definition: SopDefinition) -> str:
+        """Stable content hash for a SOP definition."""
+        return hashlib.sha256(
+            definition.model_dump_json().encode("utf-8")
+        ).hexdigest()
+
+    def to_snapshot(self) -> dict:
+        """Serialize runtime progress so restarts do not lose in-flight SOPs."""
+        return {
+            "run_id": self.run_id,
+            "sop_id": self.definition.sop_id,
+            "camera_id": self.camera_id,
+            "definition_hash": self.definition_hash(self.definition),
+            "strict_order": self.strict_order,
+            "current_step_index": self.current_step_index,
+            "step_statuses": {
+                key: value.value
+                for key, value in self.step_statuses.items()
+            },
+            "started_at": self.started_at,
+            "completed_at": self.completed_at,
+            "finished_at": self.finished_at,
+            "outcome": self.outcome,
+            "step_start_times": dict(self._step_start_times),
+            "consecutive_hits": dict(self._consecutive_hits),
+        }
+
+    @classmethod
+    def from_snapshot(
+        cls,
+        data: dict,
+        definition: SopDefinition,
+        strict_order: bool | None = None,
+    ) -> "SopInstance | None":
+        """Restore a non-terminal instance; return None for terminal snapshots."""
+        if data.get("outcome") is not None:
+            return None
+        if data.get("sop_id") != definition.sop_id:
+            raise ValueError("SOP snapshot id mismatch")
+        expected_hash = cls.definition_hash(definition)
+        if data.get("definition_hash") != expected_hash:
+            raise ValueError("SOP definition changed since snapshot")
+
+        valid_ids = {step.step_id for step in definition.steps}
+        instance = cls(
+            definition,
+            strict_order=(
+                bool(data.get("strict_order", False))
+                if strict_order is None
+                else strict_order
+            ),
+            camera_id=str(data.get("camera_id", "default")),
+        )
+        instance.run_id = str(data.get("run_id") or instance.run_id)
+        instance.started_at = float(
+            data.get("started_at", instance.started_at)
+        )
+        completed_at = data.get("completed_at")
+        finished_at = data.get("finished_at")
+        instance.completed_at = (
+            float(completed_at) if isinstance(completed_at, (int, float))
+            else None
+        )
+        instance.finished_at = (
+            float(finished_at) if isinstance(finished_at, (int, float))
+            else None
+        )
+        instance.outcome = None
+
+        raw_statuses = data.get("step_statuses") or {}
+        statuses: dict[str, StepStatus] = {}
+        for step_id in valid_ids:
+            raw = raw_statuses.get(step_id, StepStatus.PENDING.value)
+            try:
+                statuses[step_id] = StepStatus(raw)
+            except ValueError:
+                statuses[step_id] = StepStatus.PENDING
+        instance.step_statuses = statuses
+
+        try:
+            index = int(data.get("current_step_index", 0))
+        except (TypeError, ValueError):
+            index = 0
+        instance.current_step_index = max(
+            0, min(index, len(definition.steps))
+        )
+
+        starts = data.get("step_start_times") or {}
+        instance._step_start_times = {
+            step_id: float(value)
+            for step_id, value in starts.items()
+            if step_id in valid_ids and isinstance(value, (int, float))
+        }
+        hits = data.get("consecutive_hits") or {}
+        instance._consecutive_hits = {
+            step_id: (
+                max(0, int(hits.get(step_id, 0)))
+                if isinstance(hits.get(step_id, 0), (int, float))
+                else 0
+            )
+            for step_id in valid_ids
+        }
+        return instance
+
     def get_state_dict(self) -> dict:
         """Return serializable state snapshot."""
         # Build per-step hit progress info
@@ -384,10 +490,24 @@ class SopInstance:
 class StateMachineEngine:
     """Manages multiple SOP execution instances."""
 
-    def __init__(self, strict_order: bool = False):
+    def __init__(self, strict_order: bool = False, on_change=None):
         self._instances: dict[tuple[str, str], SopInstance] = {}
         self._strict_order = strict_order
         self._lock = threading.RLock()
+        self._on_change = on_change
+
+    def set_on_change(self, callback) -> None:
+        """Register a sync callback fired after persistent state mutation."""
+        self._on_change = callback
+
+    def _notify_change(self) -> None:
+        callback = self._on_change
+        if callback is None:
+            return
+        try:
+            callback(self)
+        except Exception:
+            logger.exception("SOP state change callback failed")
 
     @staticmethod
     def _key(camera_id: str, sop_id: str) -> tuple[str, str]:
@@ -413,6 +533,7 @@ class StateMachineEngine:
             logger.info(
                 f"Started SOP instance: {definition.sop_id} on camera {camera_id}"
             )
+            self._notify_change()
             return instance
 
     def stop_sop(self, sop_id: str, camera_id: str | None = None):
@@ -422,11 +543,15 @@ class StateMachineEngine:
                 keys = [key for key in self._instances if key[1] == sop_id]
             else:
                 keys = [self._key(camera_id, sop_id)]
+            removed = False
             for key in keys:
-                self._instances.pop(key, None)
+                if self._instances.pop(key, None) is not None:
+                    removed = True
             logger.info(
                 f"Stopped SOP instance: {sop_id} camera={camera_id or '*'}"
             )
+            if removed:
+                self._notify_change()
 
     def get_instance(
         self,
@@ -502,6 +627,8 @@ class StateMachineEngine:
                 changed = bool(event_transitions)
                 changes[event.step_id] = changed
                 transitions.extend(event_transitions)
+            if transitions:
+                self._notify_change()
             return changes, transitions
 
     def check_all_timeouts(self) -> dict[str, list[str]]:
@@ -532,4 +659,75 @@ class StateMachineEngine:
                     (transition, instance)
                     for transition in transitions
                 )
+            if emitted:
+                self._notify_change()
         return emitted
+
+    def snapshot(self) -> list[dict]:
+        """Return snapshots for every non-terminal SOP instance."""
+        with self._lock:
+            return [
+                instance.to_snapshot()
+                for instance in self._instances.values()
+                if not instance.is_terminal
+            ]
+
+    def restore(
+        self,
+        snapshots: list[dict],
+        definitions: dict[str, SopDefinition],
+        allowed_cameras: set[str] | list[str] | None = None,
+    ) -> dict:
+        """Restore non-terminal instances whose definitions still match."""
+        allowed = (
+            {str(camera) for camera in allowed_cameras}
+            if allowed_cameras is not None
+            else None
+        )
+        restored = 0
+        skipped = 0
+        with self._lock:
+            for data in snapshots or []:
+                if not isinstance(data, dict):
+                    skipped += 1
+                    continue
+                sop_id = data.get("sop_id")
+                camera_id = str(data.get("camera_id", "default"))
+                definition = definitions.get(sop_id)
+                if definition is None:
+                    skipped += 1
+                    continue
+                if allowed is not None and camera_id not in allowed:
+                    skipped += 1
+                    continue
+                key = self._key(camera_id, sop_id)
+                if key in self._instances:
+                    skipped += 1
+                    continue
+                try:
+                    instance = SopInstance.from_snapshot(
+                        data,
+                        definition,
+                        strict_order=self._strict_order,
+                    )
+                except (TypeError, ValueError) as exc:
+                    logger.warning(
+                        "Skipping SOP snapshot %s/%s: %s",
+                        camera_id,
+                        sop_id,
+                        exc,
+                    )
+                    skipped += 1
+                    continue
+                if instance is None:
+                    skipped += 1
+                    continue
+                self._instances[key] = instance
+                restored += 1
+            if restored:
+                logger.info(
+                    "Restored %s in-flight SOP instance(s) from snapshot",
+                    restored,
+                )
+                self._notify_change()
+        return {"restored": restored, "skipped": skipped}

@@ -105,7 +105,17 @@ bash scripts/run_frontend.sh
 | `SOP_DEFAULT_CONFIRM_FRAMES` | 3 | 确认步骤所需的连续命中帧数 |
 | `SOP_STRICT_ORDER` | true | 是否严格按顺序执行步骤（合规默认开启） |
 | `SOP_ALERT_COOLDOWN` | 30 | 重复告警冷却时间（秒） |
+| `SOP_ENVIRONMENT` | development | `production` 时未配置 `SOP_SECRET_KEY` 拒绝启动 |
 | `SOP_SECRET_KEY` | (内置默认) | JWT 签名密钥 |
+| `SOP_STATE_PATH` | sop_state.json | 在制 SOP 状态快照路径 |
+| `SOP_LOGIN_RATE_LIMIT_ATTEMPTS` | 5 | 登录失败限流阈值 |
+| `SOP_LOGIN_LOCKOUT_SECONDS` | 900 | 登录锁定时间 |
+| `SOP_RETENTION_ENABLED` | true | 定时清理过期记录/截图 |
+| `SOP_RECORD_RETENTION_DAYS` | 90 | 操作记录保留天数 |
+| `SOP_SCREENSHOT_RETENTION_DAYS` | 30 | 孤立截图保留天数 |
+| `SOP_METRICS_TOKEN` | "" | `/metrics` 可选 Bearer token |
+| `SOP_LOG_JSON` | false | JSON 结构化访问日志 |
+| `SOP_LSTM_DATASET_MAX_BYTES` | 67108864 | LSTM NPZ 数据集上传上限 |
 | `SOP_TOKEN_EXPIRE_MINUTES` | 480 | JWT 过期时间 |
 | `SOP_INITIAL_ADMIN_PASSWORD` | "" | 首次生产启动必须配置，首次登录强制改密 |
 | `SOP_DEMO_MODE` | false | 仅显式开启的演示模式允许 `admin123` |
@@ -275,7 +285,8 @@ SOP 定义文件存放在 `sop_definitions/`，模板存放在 `sop_definitions/
 
 ## Test Structure
 
-294 个测试（+1 个 PG 冒烟，CI 中启用），覆盖 35 个测试文件：
+570 个测试（566 通过 + 4 跳过，另有 PG 冒烟在 CI 中启用），覆盖 77 个测试文件；
+前端另有 Vitest 测试（`cd frontend && npm test`）。下表为核心测试文件概览：
 
 | 文件 | 数量 | 覆盖范围 |
 |------|------|----------|
@@ -288,6 +299,9 @@ SOP 定义文件存放在 `sop_definitions/`，模板存放在 `sop_definitions/
 | `test_sop_schema.py` | 4 | Pydantic 模型默认值 |
 | `test_class_mapping.py` | 18 | 类别映射、手势分类器姿态 |
 | `test_lstm.py` | 13 | 手部提取、特征、LSTM、投票、训练 |
+| `test_lstm_real_data.py` | 6 | 真实录制特征数据集、验证集指标、NPZ 训练端点 |
+| `test_operations_hardening.py` | 7 | 安全响应头、登录限流、保留策略、上传限制 |
+| `test_batch2_operability.py` | 6 | 在制状态恢复、SOP 版本、分页导出、指标端点 |
 | `test_multi_camera.py` | 9 | 设备解析、回调、错误处理 |
 | `test_training.py` | 14 | 会话、分析器、步骤元数据 |
 | `test_detector_factory.py` | 6 | 后端工厂分派、协议一致性 |

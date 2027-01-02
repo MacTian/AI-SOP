@@ -1,9 +1,15 @@
 """Training API: start/stop training, get results, save SOP."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from functools import partial
+import io
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from backend.api.auth import enforce_access
+from backend.config import settings
+from backend.training.dataset import build_feature_dataset, dataset_summary
 
 router = APIRouter(prefix="/api/training", tags=["Training"], dependencies=[Depends(enforce_access)])
 
@@ -303,8 +309,206 @@ async def train_lstm(req: LstmTrainRequest):
             for index in range(req.num_classes)
         ]
 
-    # Run training synchronously (for now)
-    result = _lstm_trainer.train()
+    # Run CPU/GPU training off the event loop so live APIs stay responsive.
+    result = await run_in_threadpool(_lstm_trainer.train)
+    return result
+
+
+@router.post("/lstm/train-dataset")
+async def train_lstm_dataset(
+    file: UploadFile = File(...),
+    num_classes: int = Form(5),
+    epochs: int = Form(30),
+    hidden_size: int = Form(128),
+    validation_split: float = Form(0.2),
+    class_names: str | None = Form(None),
+):
+    """Train the LSTM on recorded feature sequences from an .npz dataset."""
+    if _lstm_trainer is None:
+        raise HTTPException(status_code=503, detail="LSTM trainer not initialized")
+    if _lstm_trainer.is_training:
+        raise HTTPException(status_code=409, detail="Training already in progress")
+    if not 2 <= num_classes <= 100:
+        raise HTTPException(status_code=400, detail="num_classes must be 2..100")
+    if not 1 <= epochs <= 500:
+        raise HTTPException(status_code=400, detail="epochs must be 1..500")
+    if not 8 <= hidden_size <= 1024:
+        raise HTTPException(status_code=400, detail="hidden_size must be 8..1024")
+    if not 0.0 <= validation_split < 1.0:
+        raise HTTPException(
+            status_code=400,
+            detail="validation_split must be in [0, 1)",
+        )
+
+    names = None
+    if class_names:
+        names = [
+            item.strip()
+            for item in class_names.split(",")
+            if item.strip()
+        ]
+        if len(names) != num_classes:
+            raise HTTPException(
+                status_code=400,
+                detail="class_names count must match num_classes",
+            )
+
+    max_bytes = max(1, int(settings.lstm_dataset_max_bytes))
+    content = bytearray()
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        content.extend(chunk)
+        if len(content) > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Dataset exceeds the maximum size of {max_bytes} bytes",
+            )
+    if not content:
+        raise HTTPException(status_code=400, detail="Empty dataset file")
+
+    try:
+        import numpy as np
+
+        with np.load(io.BytesIO(bytes(content)), allow_pickle=False) as archive:
+            if "X" not in archive or "y" not in archive:
+                raise ValueError("NPZ must contain X and y arrays")
+            X = np.array(archive["X"], dtype=np.float32)
+            y = np.array(archive["y"])
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid NPZ dataset: {exc}")
+
+    from backend.inference.lstm_trainer import validate_training_arrays
+
+    try:
+        validate_training_arrays(
+            X,
+            y,
+            num_classes=num_classes,
+            input_size=_lstm_trainer.input_size,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    _lstm_trainer.num_classes = num_classes
+    _lstm_trainer.epochs = epochs
+    _lstm_trainer.hidden_size = hidden_size
+    if names:
+        _lstm_trainer.class_names = names
+    else:
+        _lstm_trainer.class_names = [
+            f"step_{index}" for index in range(num_classes)
+        ]
+
+    return await run_in_threadpool(
+        partial(
+            _lstm_trainer.train_from_arrays,
+            X,
+            y,
+            validation_split=validation_split,
+            class_names=_lstm_trainer.class_names,
+        )
+    )
+
+
+def _session_dataset(timesteps: int, stride: int | None):
+    if _session is None:
+        raise HTTPException(status_code=503, detail="Training session not initialized")
+    frames = _session.get_frames()
+    if not frames:
+        raise HTTPException(
+            status_code=400,
+            detail="No recorded frames; record and analyze a session first",
+        )
+    try:
+        X, y, class_names = build_feature_dataset(
+            frames,
+            _analyzed_steps,
+            timesteps=timesteps,
+            stride=stride,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if len(set(y.tolist())) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail="Recorded session must contain at least two analyzed steps",
+        )
+    return X, y, class_names
+
+
+@router.get("/lstm/session-dataset")
+async def export_lstm_session_dataset(
+    timesteps: int = 16,
+    stride: int | None = None,
+):
+    """Export the current recorded session as a labeled .npz dataset."""
+    if not 2 <= timesteps <= 512:
+        raise HTTPException(status_code=400, detail="timesteps must be 2..512")
+    X, y, class_names = _session_dataset(timesteps, stride)
+    import numpy as np
+
+    buffer = io.BytesIO()
+    np.savez_compressed(
+        buffer,
+        X=X,
+        y=y,
+        class_names=np.asarray(class_names, dtype=object),
+    )
+    summary = dataset_summary(X, y, class_names)
+    from fastapi.responses import Response
+
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": 'attachment; filename="lstm_dataset.npz"',
+            "X-Dataset-Samples": str(summary["samples"]),
+            "X-Dataset-Classes": str(len(class_names)),
+        },
+    )
+
+
+@router.post("/lstm/train-session")
+async def train_lstm_on_session(
+    timesteps: int = Form(16),
+    stride: int | None = Form(None),
+    epochs: int = Form(30),
+    hidden_size: int = Form(128),
+    validation_split: float = Form(0.2),
+):
+    """Build a dataset from the recorded session and train the LSTM on it."""
+    if _lstm_trainer is None:
+        raise HTTPException(status_code=503, detail="LSTM trainer not initialized")
+    if _lstm_trainer.is_training:
+        raise HTTPException(status_code=409, detail="Training already in progress")
+    if not 2 <= timesteps <= 512:
+        raise HTTPException(status_code=400, detail="timesteps must be 2..512")
+    if not 1 <= epochs <= 500:
+        raise HTTPException(status_code=400, detail="epochs must be 1..500")
+    if not 8 <= hidden_size <= 1024:
+        raise HTTPException(status_code=400, detail="hidden_size must be 8..1024")
+    if not 0.0 <= validation_split < 1.0:
+        raise HTTPException(
+            status_code=400,
+            detail="validation_split must be in [0, 1)",
+        )
+    X, y, class_names = _session_dataset(timesteps, stride)
+    _lstm_trainer.num_classes = len(class_names)
+    _lstm_trainer.epochs = epochs
+    _lstm_trainer.hidden_size = hidden_size
+    _lstm_trainer.class_names = class_names
+    result = await run_in_threadpool(
+        partial(
+            _lstm_trainer.train_from_arrays,
+            X,
+            y,
+            validation_split=validation_split,
+            class_names=class_names,
+        )
+    )
+    result["dataset"] = dataset_summary(X, y, class_names)
     return result
 
 
